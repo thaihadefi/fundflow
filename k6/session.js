@@ -38,19 +38,19 @@ export function prepareFund({ hardCap, count, amount }) {
   const compliance = login('compliance@demo.example');
   const investor = login('an@demo.example');
 
-  const fund = must(send(manager, '/funds', { name: `k6 ${new Date().toISOString()}`, hardCap, minTicket: 1 }));
+  const fund = must(send(manager, '/funds', { name: `Load test fund ${new Date().toISOString().slice(11, 19)}`, hardCap, minTicket: 1 }));
   must(send(manager, `/funds/${fund.id}/open`));
   const subscriptions = [];
   for (let i = 0; i < count; i++) {
     const { subscription } = must(send(investor, '/subscriptions', { fundId: fund.id, amount }, { 'Idempotency-Key': `${fund.id}-${i}` }));
-    must(send(compliance, `/subscriptions/${subscription.id}/approve`));
-    subscriptions.push(subscription.id);
+    const approved = must(send(compliance, `/subscriptions/${subscription.id}/approve`, { version: subscription.version }));
+    subscriptions.push({ id: approved.id, version: approved.version });
   }
   return { manager, fundId: fund.id, subscriptions, amount };
 }
 
-export function acceptRequest({ manager, amount }, subscriptionId) {
-  return ['POST', `${API}/subscriptions/${subscriptionId}/accept`, JSON.stringify({ amount }), { headers: manager }];
+export function acceptRequest({ manager, amount }, { id, version }) {
+  return ['POST', `${API}/subscriptions/${id}/accept`, JSON.stringify({ version, amount }), { headers: manager }];
 }
 
 export function finalState({ manager, fundId }) {

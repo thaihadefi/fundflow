@@ -4,6 +4,16 @@ A web application for subscribing to private funds. Investors complete a KYC pro
 
 The central rule: **the amount a fund accepts never exceeds its hard cap**, even when several people accept at the same moment on different servers.
 
+## What each role can do
+
+| Role | |
+|---|---|
+| Investor | Saves a profile as a draft, uploads KYC documents, sends it for review and answers comments. Offers an amount to a fund, changes it when asked, or withdraws it |
+| Compliance | Comments on single answers and documents, approves with a checklist, or rejects. Checks every offer |
+| Fund Manager | Opens and closes funds. Accepts all or part of an offer, accepts several at once, voids a mistake, exports a fund to CSV |
+
+A review decision (approve, accept, reject, request changes) names the version it was made for, so a reviewer never approves something that changed while they were reading it.
+
 ## Run everything
 
 Needs Docker.
@@ -20,6 +30,8 @@ docker compose up -d --build
 Demo accounts, all with the password `demo1234`: `manager@demo.example`, `compliance@demo.example`, `an@demo.example` and `lotus@demo.example` (approved investors), `new@demo.example` (no profile yet). Settings and their defaults are in [.env.example](.env.example).
 
 `docker compose down` stops it; add `-v` to delete the data as well.
+
+Google sign-in is optional. In [Google Cloud](https://console.cloud.google.com/auth/clients), configure the consent screen and create a Web application OAuth client. Register `http://localhost:8088/api/v1/auth/oauth2/callback/google` for Docker and `http://localhost:5173/api/v1/auth/oauth2/callback/google` for Vite. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in the Compose environment file or export both before starting the backend locally. Leave either blank to disable Google.
 
 ## Develop
 
@@ -43,7 +55,7 @@ The k6 scripts need the full stack with the demo accounts.
 
 ## Structure
 
-One Spring Boot application, one PostgreSQL database, packages by feature. Each feature has a controller (HTTP), a service (rules and transactions) and a repository (SQL). A feature uses another one only through its service.
+One Spring Boot application, one PostgreSQL database, packages by feature. Each feature has a controller (HTTP), a service (rules and transactions) and a repository (SQL). Features call each other through their services; the one exception is `notification`, which looks up the e-mail address in the accounts table itself.
 
 | Package | Responsibility |
 |---|---|

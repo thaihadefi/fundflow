@@ -15,11 +15,14 @@ export function setup() {
 }
 
 export default function (data) {
-  // batch() sends both requests in parallel; nginx gives them to different instances.
+  // batch() sends both requests in parallel.
   const responses = http.batch(data.subscriptions.map((id) => acceptRequest(data, id)));
   const instances = responses.map((r) => r.headers['X-Served-By']);
   console.log(responses.map((r, i) => `${instances[i]} -> ${r.status} ${r.json('code')}`).join(' | '));
 
+  check(instances, {
+    'two different upstreams': (hosts) => hosts.length === 2 && hosts.every(Boolean) && hosts[0] !== hosts[1],
+  });
   check(responses, {
     'exactly one accepted': (rs) => rs.filter((r) => r.status === 200).length === 1,
     'the other refused for capacity': (rs) =>
