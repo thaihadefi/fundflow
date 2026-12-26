@@ -60,7 +60,7 @@ public class PasswordService {
 
         // 3. The e-mail is queued in this transaction, so a saved code always has its e-mail.
         mail.queuePasswordReset(user.getId(),
-                "Your password reset code is " + code + ". It expires in 10 minutes.\n\n"
+                "Use this code to set a new password:\n" + code + "\nIt expires in 10 minutes.\n"
                         + "If you did not ask for it, ignore this e-mail. Your password has not changed.");
     }
 

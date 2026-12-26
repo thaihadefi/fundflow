@@ -11,8 +11,9 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.event.EventListener;
 import org.springframework.mail.MailException;
-import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mail.javamail.MimeMessageHelper;
+import org.springframework.mail.javamail.MimeMessagePreparator;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,18 +30,15 @@ public class NotificationService {
     private final OutboxRepository outbox;
     private final AppUserRepository users;
     private final JavaMailSender mailSender;
+    private final EmailTemplate template;
     private final String from;
 
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void queuePasswordReset(UUID recipient, String body) {
-        outbox.save(new OutboxMessage(new WorkflowEvent.Notice(recipient, OutboxMessage.PASSWORD_RESET, body)));
-    }
-
     public NotificationService(OutboxRepository outbox, AppUserRepository users, JavaMailSender mailSender,
-            @Value("${fundflow.mail-from}") String from) {
+            EmailTemplate template, @Value("${fundflow.mail-from}") String from) {
         this.outbox = outbox;
         this.users = users;
         this.mailSender = mailSender;
+        this.template = template;
         this.from = from;
     }
 
@@ -48,8 +46,21 @@ public class NotificationService {
     @Transactional(propagation = Propagation.MANDATORY)
     public void enqueue(WorkflowEvent event) {
         if (event.notice() != null) {
-            outbox.save(new OutboxMessage(event.notice()));
+            outbox.save(new OutboxMessage(event.notice(), pageOf(event)));
         }
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void queuePasswordReset(UUID recipient, String body) {
+        outbox.save(new OutboxMessage(new WorkflowEvent.Notice(recipient, OutboxMessage.PASSWORD_RESET, body), null));
+    }
+
+    /** Where the investor can see what the e-mail is about. */
+    private static String pageOf(WorkflowEvent event) {
+        return switch (event.subject()) {
+            case INVESTOR -> "/profile";
+            case SUBSCRIPTION -> "/subscriptions/" + event.subjectId();
+        };
     }
 
     /**
@@ -67,11 +78,13 @@ public class NotificationService {
         }
         OutboxMessage message = next.get();
         AppUser recipient = users.findById(message.getRecipientId()).orElseThrow();
-        SimpleMailMessage mail = new SimpleMailMessage();
-        mail.setFrom(from);
-        mail.setTo(recipient.getEmail());
-        mail.setSubject(message.getSubject());
-        mail.setText(message.getBody());
+        MimeMessagePreparator mail = mime -> {
+            MimeMessageHelper helper = new MimeMessageHelper(mime, true, "UTF-8"); // true: text and HTML versions
+            helper.setFrom(from, "FundFlow");
+            helper.setTo(recipient.getEmail());
+            helper.setSubject(message.getSubject());
+            helper.setText(template.text(message), template.html(message));
+        };
         try {
             mailSender.send(mail);
             message.markSent();

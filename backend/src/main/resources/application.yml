@@ -39,3 +39,4 @@ management:
       enabled: false           # mail being down must not take the application out of rotation
 fundflow:
   mail-from: ${MAIL_FROM:no-reply@fundflow.example}
+  app-url: ${APP_URL:http://localhost:8088}   # links in e-mails start with this

@@ -30,6 +30,7 @@ public class OutboxMessage {
     private UUID recipientId;
     private String subject;
     private String body;
+    private String path;
     @Enumerated(EnumType.STRING)
     private Status status;
     private int attempts;
@@ -41,10 +42,12 @@ public class OutboxMessage {
         // for JPA
     }
 
-    OutboxMessage(Notice notice) {
+    /** @param path the page to open from the e-mail, or null */
+    OutboxMessage(Notice notice, String path) {
         this.recipientId = notice.recipientId();
         this.subject = notice.title();
         this.body = notice.text();
+        this.path = path;
         this.status = Status.PENDING;
         this.createdAt = Instant.now();
         this.nextAttemptAt = createdAt;
@@ -89,6 +92,10 @@ public class OutboxMessage {
 
     public String getBody() {
         return body;
+    }
+
+    public String getPath() {
+        return path;
     }
 
     public Status getStatus() {
