@@ -1,0 +1,47 @@
+# Development:  docker compose up -d db mail     then run the back-end and front-end by hand
+# Everything:   docker compose up -d --build     then open http://localhost:8088
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: fundflow
+      POSTGRES_USER: fundflow
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-fundflow}
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: ["db-data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "fundflow"]
+      interval: 3s
+      retries: 20
+
+  # Catches every e-mail; read them at http://localhost:8025
+  mail:
+    image: axllent/mailpit:latest
+    ports: ["127.0.0.1:1025:1025", "127.0.0.1:8025:8025"]
+
+  # Two instances share only the database, so nothing may depend on one instance's memory.
+  app:
+    build: backend
+    deploy:
+      replicas: 2
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/fundflow
+      DB_PASSWORD: ${DB_PASSWORD:-fundflow}
+      MAIL_HOST: mail
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE-demo}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+    depends_on:
+      db: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/localhost/8080 && printf \"GET /actuator/health HTTP/1.0\\r\\n\\r\\n\" >&3 && grep -q UP <&3'"]
+      interval: 5s
+      retries: 30
+
+  web:
+    build: frontend
+    ports: ["127.0.0.1:8088:80"]
+    depends_on:
+      app: { condition: service_healthy }
+
+volumes:
+  db-data:

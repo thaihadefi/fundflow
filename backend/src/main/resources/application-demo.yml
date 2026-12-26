@@ -1,0 +1,4 @@
+# Adds demo accounts and data. Never use this profile with real users.
+spring:
+  flyway:
+    locations: classpath:db/migration,classpath:db/demo
