@@ -24,8 +24,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.mail.MailSendException;
-import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mail.javamail.MimeMessagePreparator;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 @IntegrationTest
@@ -69,7 +69,7 @@ class OutboxTest {
         subscriptions.accept(ready("100"), new BigDecimal("80"), 1, manager);
         verifyNoInteractions(mailSender);
         assertThat(notifications.sendNext()).isTrue();
-        verify(mailSender).send(any(SimpleMailMessage.class));
+        verify(mailSender).send(any(MimeMessagePreparator.class));
         assertThat(outbox.findAll()).extracting(OutboxMessage::getStatus).containsExactly(Status.SENT);
         assertThat(notifications.sendNext()).isFalse();
     }
@@ -84,7 +84,7 @@ class OutboxTest {
 
     @Test
     void failedSendingIsRetriedLaterAndEventuallyGivesUp() {
-        doThrow(new MailSendException("down")).when(mailSender).send(any(SimpleMailMessage.class));
+        doThrow(new MailSendException("down")).when(mailSender).send(any(MimeMessagePreparator.class));
         subscriptions.accept(ready("100"), new BigDecimal("80"), 1, manager);
         assertThat(notifications.sendNext()).isTrue();
         assertThat(notifications.sendNext()).isFalse(); // waiting for its next attempt
@@ -107,6 +107,6 @@ class OutboxTest {
             }
             return "DONE";
         }));
-        verify(mailSender, times(20)).send(any(SimpleMailMessage.class));
+        verify(mailSender, times(20)).send(any(MimeMessagePreparator.class));
     }
 }
