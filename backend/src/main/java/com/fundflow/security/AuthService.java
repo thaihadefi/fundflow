@@ -11,6 +11,7 @@ import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
+/** Registration, and looking up accounts for Spring Security's login. */
 @Service
 public class AuthService implements UserDetailsService {
 
@@ -26,10 +27,7 @@ public class AuthService implements UserDetailsService {
 
     /** Public registration only creates investors; staff accounts are never self-service. */
     public CurrentUser registerInvestor(String email, String password) {
-        if (password.getBytes(StandardCharsets.UTF_8).length > BCRYPT_MAX_BYTES) {
-            throw new BusinessException(ErrorCode.INVALID_REQUEST, "Password is too long");
-        }
-        AppUser user = new AppUser(normalise(email), passwordEncoder.encode(password), Role.INVESTOR);
+        AppUser user = new AppUser(normalise(email), hashPassword(password), Role.INVESTOR);
         try {
             return new CurrentUser(users.saveAndFlush(user));
         } catch (DataIntegrityViolationException e) {
@@ -41,11 +39,22 @@ public class AuthService implements UserDetailsService {
     @Override
     public UserDetails loadUserByUsername(String email) {
         return users.findByEmail(normalise(email))
+                .filter(user -> user.getPasswordHash() != null)
                 .map(CurrentUser::new)
                 .orElseThrow(() -> new UsernameNotFoundException("Unknown user"));
     }
 
-    private static String normalise(String email) {
-        return email.strip().toLowerCase(Locale.ROOT);
+    String hashPassword(String password) {
+        if (password == null || password.length() < 8) {
+            throw new BusinessException(ErrorCode.INVALID_REQUEST, "Password must have at least 8 characters");
+        }
+        if (password.getBytes(StandardCharsets.UTF_8).length > BCRYPT_MAX_BYTES) {
+            throw new BusinessException(ErrorCode.INVALID_REQUEST, "Password is too long");
+        }
+        return passwordEncoder.encode(password);
+    }
+
+    static String normalise(String email) {
+        return email == null ? "" : email.strip().toLowerCase(Locale.ROOT);
     }
 }

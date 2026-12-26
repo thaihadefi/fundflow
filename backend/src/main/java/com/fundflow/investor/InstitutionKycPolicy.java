@@ -8,6 +8,12 @@ import org.springframework.stereotype.Component;
 public class InstitutionKycPolicy implements KycPolicy {
 
     @Override
+    public List<Document> documents() {
+        return List.of(new Document("INCORPORATION", "Certificate of incorporation"),
+                new Document("OWNER_ID", "Photo ID of each beneficial owner"));
+    }
+
+    @Override
     public InvestorType type() {
         return InvestorType.INSTITUTION;
     }

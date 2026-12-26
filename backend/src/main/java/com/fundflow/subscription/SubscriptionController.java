@@ -9,6 +9,8 @@ import com.fundflow.subscription.dto.SubmitRequest;
 import com.fundflow.subscription.dto.SubmitResult;
 import com.fundflow.subscription.dto.SubscriptionResponse;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import org.springframework.web.bind.annotation.RequestParam;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import java.util.List;
@@ -29,9 +31,14 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/subscriptions")
 public class SubscriptionController {
 
+    record Decision(@NotNull Long version) {}
+    record Review(@NotNull Long version, @NotBlank @Size(max = 500) String reason) {}
+
+    private final BatchAcceptance batch;
     private final SubscriptionService subscriptionService;
 
-    public SubscriptionController(SubscriptionService subscriptionService) {
+    public SubscriptionController(SubscriptionService subscriptionService, BatchAcceptance batch) {
+        this.batch = batch;
         this.subscriptionService = subscriptionService;
     }
 
@@ -48,8 +55,9 @@ public class SubscriptionController {
     }
 
     @GetMapping
-    ApiResponse<List<SubscriptionResponse>> list(@AuthenticationPrincipal CurrentUser user) {
-        return ApiResponse.ok(subscriptionService.list(user));
+    ApiResponse<List<SubscriptionResponse>> list(@AuthenticationPrincipal CurrentUser user,
+            @RequestParam(required = false) UUID fundId) {
+        return ApiResponse.ok(subscriptionService.list(user, fundId));
     }
 
     @GetMapping("/{id}")
@@ -64,15 +72,16 @@ public class SubscriptionController {
 
     @PostMapping("/{id}/approve")
     @PreAuthorize("hasRole('COMPLIANCE')")
-    ApiResponse<SubscriptionResponse> approve(@PathVariable UUID id, @AuthenticationPrincipal CurrentUser user) {
-        return ApiResponse.ok(subscriptionService.approve(id, user));
+    ApiResponse<SubscriptionResponse> approve(@PathVariable UUID id, @Valid @RequestBody Decision request,
+            @AuthenticationPrincipal CurrentUser user) {
+        return ApiResponse.ok(subscriptionService.approve(id, request.version(), user));
     }
 
     @PostMapping("/{id}/accept")
     @PreAuthorize("hasRole('FUND_MANAGER')")
     ApiResponse<SubscriptionResponse> accept(@PathVariable UUID id,
             @Valid @RequestBody AcceptRequest request, @AuthenticationPrincipal CurrentUser user) {
-        return ApiResponse.ok(subscriptionService.accept(id, request.amount(), user));
+        return ApiResponse.ok(subscriptionService.accept(id, request.amount(), request.version(), user));
     }
 
     @PostMapping("/{id}/void")
@@ -85,8 +94,35 @@ public class SubscriptionController {
     @PostMapping("/{id}/reject")
     @PreAuthorize("hasAnyRole('COMPLIANCE', 'FUND_MANAGER')")
     ApiResponse<SubscriptionResponse> reject(@PathVariable UUID id,
-            @Valid @RequestBody ReasonRequest request, @AuthenticationPrincipal CurrentUser user) {
-        return ApiResponse.ok(subscriptionService.reject(id, request.reason().strip(), user));
+            @Valid @RequestBody Review request, @AuthenticationPrincipal CurrentUser user) {
+        return ApiResponse.ok(subscriptionService.reject(id, request.reason().strip(), request.version(), user));
+    }
+
+    @PostMapping("/{id}/request-changes")
+    @PreAuthorize("hasAnyRole('COMPLIANCE', 'FUND_MANAGER')")
+    ApiResponse<SubscriptionResponse> changes(@PathVariable UUID id, @Valid @RequestBody Review request,
+            @AuthenticationPrincipal CurrentUser user) {
+        return ApiResponse.ok(subscriptionService.requestChanges(id, request.reason().strip(), request.version(), user));
+    }
+
+    @PostMapping("/{id}/resubmit")
+    @PreAuthorize("hasRole('INVESTOR')")
+    ApiResponse<SubscriptionResponse> resubmit(@PathVariable UUID id, @Valid @RequestBody AcceptRequest request,
+            @AuthenticationPrincipal CurrentUser user) {
+        return ApiResponse.ok(subscriptionService.resubmit(id, request.amount(), request.version(), user));
+    }
+
+    @PostMapping("/{id}/remind")
+    @PreAuthorize("hasAnyRole('COMPLIANCE', 'FUND_MANAGER')")
+    ApiResponse<SubscriptionResponse> remind(@PathVariable UUID id, @AuthenticationPrincipal CurrentUser user) {
+        return ApiResponse.ok(subscriptionService.remind(id, user));
+    }
+
+    @PostMapping("/batch-accept")
+    @PreAuthorize("hasRole('FUND_MANAGER')")
+    ApiResponse<List<BatchAcceptance.Result>> batch(@Valid @RequestBody BatchAcceptance.Request request,
+            @AuthenticationPrincipal CurrentUser user) {
+        return ApiResponse.ok(batch.accept(request.items(), user));
     }
 
     @PostMapping("/{id}/cancel")

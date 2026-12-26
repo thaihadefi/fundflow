@@ -9,6 +9,7 @@ import jakarta.persistence.Id;
 import java.time.Instant;
 import java.util.UUID;
 
+/** An account. Each account has exactly one role. */
 @Entity
 public class AppUser {
 
@@ -17,6 +18,15 @@ public class AppUser {
     private UUID id;
     private String email;
     private String passwordHash;
+    private String googleSubject;
+
+    void setGoogleSubject(String subject) {
+        googleSubject = subject;
+    }
+
+    void setPasswordHash(String hash) {
+        passwordHash = hash;
+    }
     @Enumerated(EnumType.STRING)
     private Role role;
     private Instant createdAt;

@@ -19,9 +19,12 @@ public record InvestorResponse(
         String rejectReason,
         long version,
         List<FormField> fields,
+        List<DocumentInfo> documents,
         List<OpenComment> openComments,
         List<ChecklistItem> checklist,
         List<String> confirmedChecklist) {
+
+    public record DocumentInfo(String type, String label, String fileName, Long size, java.time.Instant uploadedAt) {}
 
     public record OpenComment(String field, String message) {
     }

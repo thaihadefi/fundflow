@@ -8,6 +8,10 @@ import java.util.List;
  */
 public interface KycPolicy {
 
+    record Document(String type, String label) {}
+
+    List<Document> documents();
+
     InvestorType type();
 
     /** Questions asked in addition to legal name and country. All are required. */

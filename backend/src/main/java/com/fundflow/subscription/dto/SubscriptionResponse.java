@@ -15,5 +15,6 @@ public record SubscriptionResponse(
         BigDecimal acceptedAmount,
         SubscriptionStatus status,
         String reason,
-        Instant createdAt) {
+        Instant createdAt,
+        long version) {
 }

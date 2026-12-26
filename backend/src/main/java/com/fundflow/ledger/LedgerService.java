@@ -13,6 +13,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+/**
+ * The history behind each fund's committed amount. The fund row says how much is committed now;
+ * the ledger says how it got there.
+ */
 @Service
 public class LedgerService {
 
@@ -45,6 +49,7 @@ public class LedgerService {
         return entries.reconcile(requireReadable(fundId, user).getId());
     }
 
+    /** Compliance may read any fund's ledger, a manager only their own. */
     private Fund requireReadable(UUID fundId, CurrentUser user) {
         return user.role() == Role.COMPLIANCE
                 ? fundService.requireVisible(fundId, user)

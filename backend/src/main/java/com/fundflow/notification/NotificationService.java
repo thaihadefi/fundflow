@@ -5,6 +5,7 @@ import com.fundflow.security.AppUser;
 import com.fundflow.security.AppUserRepository;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -29,6 +30,11 @@ public class NotificationService {
     private final AppUserRepository users;
     private final JavaMailSender mailSender;
     private final String from;
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void queuePasswordReset(UUID recipient, String body) {
+        outbox.save(new OutboxMessage(new WorkflowEvent.Notice(recipient, OutboxMessage.PASSWORD_RESET, body)));
+    }
 
     public NotificationService(OutboxRepository outbox, AppUserRepository users, JavaMailSender mailSender,
             @Value("${fundflow.mail-from}") String from) {

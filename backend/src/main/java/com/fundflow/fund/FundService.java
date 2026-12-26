@@ -2,7 +2,6 @@ package com.fundflow.fund;
 
 import com.fundflow.common.BusinessException;
 import com.fundflow.common.ErrorCode;
-import com.fundflow.common.Money;
 import com.fundflow.fund.dto.CreateFundRequest;
 import com.fundflow.fund.dto.FundResponse;
 import com.fundflow.security.CurrentUser;
@@ -13,6 +12,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+/** Funds and their capacity. DRAFT -> OPEN -> CLOSED; only an open fund can gain or release capacity. */
 @Service
 @Transactional(readOnly = true)
 public class FundService {
@@ -69,11 +69,11 @@ public class FundService {
     @Transactional(propagation = Propagation.MANDATORY)
     public BigDecimal commitCapacity(UUID fundId, BigDecimal amount) {
         if (funds.commit(fundId, amount) == 0) {
+            // Nothing was updated. Read the fund only to explain why; the decision is already made.
             Fund fund = require(fundId);
             requireOpen(fund);
-            BigDecimal remaining = fund.getHardCap().subtract(fund.getCommittedAmount());
             throw new BusinessException(ErrorCode.CAPACITY_EXCEEDED,
-                    "Only " + Money.format(remaining) + " is left under the hard cap");
+                    "There is not enough room left under the hard cap");
         }
         // Safe to read back: this transaction holds the row lock until it ends.
         return funds.findCommittedAmount(fundId);
@@ -101,6 +101,7 @@ public class FundService {
         return fund;
     }
 
+    /** For actions only the fund's own manager may do. */
     public Fund requireOwned(UUID id, CurrentUser user) {
         Fund fund = require(id);
         if (!fund.getManagerId().equals(user.id())) {

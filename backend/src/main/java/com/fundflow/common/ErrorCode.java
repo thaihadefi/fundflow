@@ -2,8 +2,10 @@ package com.fundflow.common;
 
 import org.springframework.http.HttpStatus;
 
+/** Every error a client can receive, with its HTTP status. 409 means the request conflicts with the current state. */
 public enum ErrorCode {
     INVALID_REQUEST(HttpStatus.BAD_REQUEST),
+    INVALID_CODE(HttpStatus.BAD_REQUEST),
     UNAUTHENTICATED(HttpStatus.UNAUTHORIZED),
     FORBIDDEN(HttpStatus.FORBIDDEN),
     NOT_FOUND(HttpStatus.NOT_FOUND),

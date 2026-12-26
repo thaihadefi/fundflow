@@ -11,6 +11,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 
+/** An e-mail waiting to be sent, or already sent. */
 @Entity
 public class OutboxMessage {
 
@@ -20,6 +21,7 @@ public class OutboxMessage {
         FAILED
     }
 
+    static final String PASSWORD_RESET = "FundFlow password reset";
     private static final int MAX_ATTEMPTS = 8;
 
     @Id
@@ -52,6 +54,7 @@ public class OutboxMessage {
         attempts++;
         status = Status.SENT;
         sentAt = Instant.now();
+        clearResetCode();
     }
 
     /** Waits 2, 4, 8... seconds between attempts, then gives up so one bad message is not retried forever. */
@@ -59,8 +62,16 @@ public class OutboxMessage {
         attempts++;
         if (attempts >= MAX_ATTEMPTS) {
             status = Status.FAILED;
+            clearResetCode();
         } else {
             nextAttemptAt = Instant.now().plus(Duration.ofSeconds(1L << attempts));
+        }
+    }
+
+    // Only pending mail needs the clear text for delivery.
+    private void clearResetCode() {
+        if (PASSWORD_RESET.equals(subject)) {
+            body = "[removed]";
         }
     }
 

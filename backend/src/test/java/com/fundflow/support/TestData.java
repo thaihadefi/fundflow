@@ -42,7 +42,7 @@ public class TestData {
     }
 
     public void clear() {
-        db.sql("TRUNCATE app_user CASCADE").update();
+        db.sql("TRUNCATE password_reset, app_user CASCADE").update();
     }
 
     public CurrentUser user(Role role) {
@@ -50,10 +50,25 @@ public class TestData {
         return new CurrentUser(users.save(new AppUser(email, "unused", role)));
     }
 
+    public static org.springframework.mock.web.MockMultipartFile image(String name) {
+        byte[] png = java.util.Base64.getDecoder().decode(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=");
+        return new org.springframework.mock.web.MockMultipartFile("file", name, "application/octet-stream", png);
+    }
+
+    public long draftWithFiles(CurrentUser investor, InvestorType type) {
+        InvestorResponse draft = investors.draft(new SubmitProfileRequest(null, null, type, Map.of(), null), investor);
+        for (var document : draft.documents()) {
+            investors.upload(document.type(), image("example.png"), investor);
+        }
+        return draft.version();
+    }
+
     public CurrentUser approvedInvestor() {
         CurrentUser investor = user(Role.INVESTOR);
         InvestorResponse mine = investors.submitMine(
-                new SubmitProfileRequest("Test Investor", "VN", InvestorType.INDIVIDUAL, INDIVIDUAL_DETAILS), investor);
+                new SubmitProfileRequest("Test Investor", "VN", InvestorType.INDIVIDUAL, INDIVIDUAL_DETAILS,
+                        draftWithFiles(investor, InvestorType.INDIVIDUAL)), investor);
         CurrentUser compliance = user(Role.COMPLIANCE);
         InvestorResponse review = investors.getForReview(mine.id());
         investors.approve(mine.id(), new ReviewRequests.Approve(review.version(),
@@ -75,7 +90,7 @@ public class TestData {
     /** A subscription that only needs the fund manager's decision. */
     public UUID readyToAccept(CurrentUser investor, UUID fundId, String amount) {
         UUID id = submitted(investor, fundId, amount);
-        subscriptions.approve(id, user(Role.COMPLIANCE));
+        subscriptions.approve(id, 0, user(Role.COMPLIANCE));
         return id;
     }
 

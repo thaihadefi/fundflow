@@ -37,6 +37,7 @@ public class Investor {
     @Version
     private long version;
     private Instant createdAt;
+    private Instant remindedAt;
 
     protected Investor() {
         // for JPA
@@ -44,16 +45,20 @@ public class Investor {
 
     public Investor(UUID userId) {
         this.userId = userId;
+        this.kycStatus = KycStatus.DRAFT;
         this.createdAt = Instant.now();
     }
 
-    /** Saves the answers and puts the profile (back) in the review queue. */
-    public void submit(String legalName, String country, InvestorType type, Map<String, String> details) {
+    /** A draft save keeps open comments and the current review state. */
+    public void saveAnswers(boolean draft, String legalName, String country, InvestorType type, Map<String, String> details) {
         this.legalName = legalName;
         this.country = country;
         this.investorType = type;
         this.details = details;
-        this.kycStatus = KycStatus.PENDING;
+        if (!draft) {
+            this.kycStatus = KycStatus.PENDING;
+            this.remindedAt = null;
+        }
     }
 
     public void approve(List<String> confirmedChecklist) {

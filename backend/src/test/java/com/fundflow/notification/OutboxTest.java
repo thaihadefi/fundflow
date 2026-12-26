@@ -55,9 +55,18 @@ class OutboxTest {
         return id;
     }
 
+    @Autowired com.fundflow.security.PasswordService passwords;
+
+    @Test
+    void deliveredResetMailNoLongerContainsTheCode() {
+        passwords.forgot(investor.getUsername());
+        assertThat(notifications.sendNext()).isTrue();
+        assertThat(outbox.findAll()).extracting(OutboxMessage::getBody).containsExactly("[removed]");
+    }
+
     @Test
     void acceptanceQueuesAnEmailThatIsSentLater() {
-        subscriptions.accept(ready("100"), new BigDecimal("80"), manager);
+        subscriptions.accept(ready("100"), new BigDecimal("80"), 1, manager);
         verifyNoInteractions(mailSender);
         assertThat(notifications.sendNext()).isTrue();
         verify(mailSender).send(any(SimpleMailMessage.class));
@@ -68,7 +77,7 @@ class OutboxTest {
     @Test
     void refusedAcceptanceQueuesNothing() {
         UUID id = ready("50");
-        assertThatThrownBy(() -> subscriptions.accept(id, new BigDecimal("80"), manager))
+        assertThatThrownBy(() -> subscriptions.accept(id, new BigDecimal("80"), 1, manager))
                 .isInstanceOf(BusinessException.class);
         assertThat(outbox.count()).isZero();
     }
@@ -76,7 +85,7 @@ class OutboxTest {
     @Test
     void failedSendingIsRetriedLaterAndEventuallyGivesUp() {
         doThrow(new MailSendException("down")).when(mailSender).send(any(SimpleMailMessage.class));
-        subscriptions.accept(ready("100"), new BigDecimal("80"), manager);
+        subscriptions.accept(ready("100"), new BigDecimal("80"), 1, manager);
         assertThat(notifications.sendNext()).isTrue();
         assertThat(notifications.sendNext()).isFalse(); // waiting for its next attempt
         for (int attempt = 2; attempt <= 8; attempt++) {

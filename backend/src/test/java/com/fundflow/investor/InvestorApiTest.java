@@ -47,6 +47,10 @@ class InvestorApiTest {
     }
 
     private UUID submit(String json) throws Exception {
+        if (!json.contains("\"version\"")) {
+            InvestorType type = json.contains("INSTITUTION") ? InvestorType.INSTITUTION : InvestorType.INDIVIDUAL;
+            json = withVersion(json, data.draftWithFiles(investor, type));
+        }
         String body = api.put(investor, "/investors/me", json).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         return UUID.fromString(JsonPath.read(body, "$.data.id"));
@@ -80,7 +84,8 @@ class InvestorApiTest {
     @Test
     void changesAreRequestedFixedAndApproved() throws Exception {
         UUID id = submit(INSTITUTION);
-        api.put(investor, "/investors/me", INSTITUTION).andExpect(status().isConflict()); // locked while in review
+        api.put(investor, "/investors/me", withVersion(INSTITUTION, version(id)))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("INVALID_STATUS"));
 
         api.post(compliance, "/investors/" + id + "/request-changes", """
                 {"version": %d, "comments": [{"field": "beneficialOwners", "message": "List everyone above 25%%"}]}"""
@@ -90,7 +95,7 @@ class InvestorApiTest {
                 .andExpect(jsonPath("$.data.openComments[0].field").value("beneficialOwners"))
                 .andExpect(jsonPath("$.data.checklist.length()").value(0));
 
-        api.put(investor, "/investors/me", INSTITUTION.replace("An Nguyen", "An Nguyen, Chi Le"))
+        api.put(investor, "/investors/me", withVersion(INSTITUTION.replace("An Nguyen", "An Nguyen, Chi Le"), version(id)))
                 .andExpect(jsonPath("$.data.kycStatus").value("PENDING"))
                 .andExpect(jsonPath("$.data.openComments.length()").value(0));
 
@@ -106,6 +111,35 @@ class InvestorApiTest {
                         org.hamcrest.Matchers.contains("SUBMITTED", "CHANGES_REQUESTED", "RESUBMITTED", "APPROVED")));
     }
 
+    private static String withVersion(String json, long version) {
+        return "{\"version\":" + version + "," + json.substring(1);
+    }
+
+    @Test
+    void staleTabCannotResolveNewComments() throws Exception {
+        UUID id = submit(INDIVIDUAL);
+        String changes = "/investors/" + id + "/request-changes";
+        api.post(compliance, changes, """
+                {"version": %d, "comments": [{"field": "occupation", "message": "More detail"}]}""".formatted(version(id)))
+                .andExpect(status().isOk());
+        long seenByBothTabs = version(id);
+        submit(withVersion(INDIVIDUAL.replace("Engineer", "Civil engineer"), seenByBothTabs));
+        api.post(compliance, changes, """
+                {"version": %d, "comments": [{"field": "country", "message": "Confirm country"}]}""".formatted(version(id)))
+                .andExpect(status().isOk());
+        long latest = version(id);
+
+        for (String body : List.of(withVersion(INDIVIDUAL, seenByBothTabs), INDIVIDUAL)) {
+            api.put(investor, "/investors/me", body)
+                    .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CONCURRENT_CHANGE"));
+        }
+        api.get(investor, "/investors/me")
+                .andExpect(jsonPath("$.data.version").value(latest))
+                .andExpect(jsonPath("$.data.kycStatus").value("CHANGES_REQUESTED"))
+                .andExpect(jsonPath("$.data.details.occupation").value("Civil engineer"))
+                .andExpect(jsonPath("$.data.openComments[0].message").value("Confirm country"));
+    }
+
     @Test
     void reviewerCannotDecideOnAnOldVersion() throws Exception {
         UUID id = submit(INDIVIDUAL);
@@ -113,7 +147,7 @@ class InvestorApiTest {
         api.post(compliance, "/investors/" + id + "/request-changes", """
                 {"version": %d, "comments": [{"field": "occupation", "message": "More detail"}]}""".formatted(seen))
                 .andExpect(status().isOk());
-        submit(INDIVIDUAL.replace("Engineer", "Politician"));
+        submit(withVersion(INDIVIDUAL.replace("Engineer", "Politician"), version(id)));
         api.post(compliance, "/investors/" + id + "/approve", """
                 {"version": %d, "confirmedChecklist": ["IDENTITY", "SANCTIONS", "SOURCE_OF_FUNDS"]}""".formatted(seen))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CONCURRENT_CHANGE"));

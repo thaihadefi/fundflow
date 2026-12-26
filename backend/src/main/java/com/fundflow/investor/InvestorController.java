@@ -9,6 +9,10 @@ import com.fundflow.investor.dto.SubmitProfileRequest;
 import com.fundflow.security.CurrentUser;
 import jakarta.validation.Valid;
 import java.util.List;
+import java.nio.charset.StandardCharsets;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.multipart.MultipartFile;
 import java.util.UUID;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -29,6 +33,41 @@ public class InvestorController {
 
     public InvestorController(InvestorService investorService) {
         this.investorService = investorService;
+    }
+
+    @GetMapping("/documents")
+    ApiResponse<List<KycPolicy.Document>> documents(@RequestParam InvestorType type) {
+        return ApiResponse.ok(investorService.requirements(type));
+    }
+
+    @PutMapping("/me/draft")
+    @PreAuthorize("hasRole('INVESTOR')")
+    ApiResponse<InvestorResponse> draft(@Valid @RequestBody SubmitProfileRequest request,
+            @AuthenticationPrincipal CurrentUser user) {
+        return ApiResponse.ok(investorService.draft(request, user));
+    }
+
+    @PutMapping("/me/documents/{type}")
+    @PreAuthorize("hasRole('INVESTOR')")
+    ApiResponse<InvestorResponse> upload(@PathVariable String type, @RequestParam MultipartFile file,
+            @AuthenticationPrincipal CurrentUser user) {
+        return ApiResponse.ok(investorService.upload(type, file, user));
+    }
+
+    @GetMapping("/{id}/documents/{type}")
+    ResponseEntity<byte[]> download(@PathVariable UUID id, @PathVariable String type,
+            @AuthenticationPrincipal CurrentUser user) {
+        var file = investorService.download(id, type, user);
+        var disposition = ContentDisposition.inline().filename(file.fileName(), StandardCharsets.UTF_8).build();
+        return ResponseEntity.ok().header("Content-Disposition", disposition.toString())
+                .header("Content-Type", file.contentType()).header("X-Content-Type-Options", "nosniff")
+                .body(file.content());
+    }
+
+    @PostMapping("/{id}/remind")
+    @PreAuthorize("hasRole('COMPLIANCE')")
+    ApiResponse<InvestorResponse> remind(@PathVariable UUID id, @AuthenticationPrincipal CurrentUser user) {
+        return ApiResponse.ok(investorService.remind(id, user));
     }
 
     @GetMapping("/form")

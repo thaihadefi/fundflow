@@ -2,6 +2,7 @@ package com.fundflow.investor;
 
 import com.fundflow.common.BusinessException;
 import com.fundflow.common.ErrorCode;
+import com.fundflow.investor.dto.SubmitProfileRequest;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
@@ -30,6 +31,10 @@ public class KycRules {
         all.forEach(policy -> policies.put(policy.type(), policy));
     }
 
+    public List<KycPolicy.Document> documents(InvestorType type) {
+        return policies.get(type).documents();
+    }
+
     public List<FormField> fields(InvestorType type) {
         return policies.get(type).fields();
     }
@@ -46,27 +51,59 @@ public class KycRules {
     public Set<String> commentableKeys(InvestorType type) {
         Set<String> keys = fields(type).stream().map(FormField::key).collect(Collectors.toSet());
         keys.addAll(Set.of("legalName", "country", "investorType"));
+        documents(type).forEach(document -> keys.add(document.type()));
         return keys;
     }
 
-    public void requireCountry(String country) {
-        if (!COUNTRIES.contains(country)) {
+    void applyAnswers(Investor investor, SubmitProfileRequest request, boolean draft) {
+        String country = request.country() == null || request.country().isBlank() ? null : request.country();
+        String name = request.legalName() == null ? null : request.legalName().strip();
+        // Once reviewed, the database requires both identifiers even during corrections.
+        if (draft && investor.getKycStatus() == KycStatus.CHANGES_REQUESTED) {
+            if (name == null || name.isBlank()) {
+                name = investor.getLegalName();
+            }
+            if (country == null) {
+                country = investor.getCountry();
+            }
+        }
+        if (!draft && (name == null || name.isBlank())) {
+            throw new BusinessException(ErrorCode.INVALID_REQUEST, "Legal name is required");
+        }
+        if (!draft || country != null) {
+            requireCountry(country);
+        }
+        Map<String, String> answers = validateAnswers(request.investorType(), request.details(), draft);
+        investor.saveAnswers(draft, name, country, request.investorType(), answers);
+    }
+
+    private void requireCountry(String country) {
+        if (country == null || !COUNTRIES.contains(country)) {
             throw invalid("country is not a known country code");
         }
     }
 
-    /** Keeps only valid answers: every field answered, nothing unknown, dates in the past. */
-    public Map<String, String> validateAnswers(InvestorType type, Map<String, String> answers) {
+    /** Drafts can have gaps. Both paths reject unexpected keys and overlong answers. */
+    private Map<String, String> validateAnswers(InvestorType type, Map<String, String> answers, boolean draft) {
+        if (answers == null) {
+            answers = Map.of();
+        }
         Map<String, String> clean = new TreeMap<>();
         for (FormField field : fields(type)) {
             String answer = answers.get(field.key());
-            if (answer == null || answer.isBlank()) {
+            if (draft && answer == null) {
+                if (answers.containsKey(field.key())) {
+                    clean.put(field.key(), "");
+                }
+                continue;
+            }
+            if (!draft && (answer == null || answer.isBlank())) {
                 throw invalid(field.key() + " is required");
             }
             if (answer.length() > MAX_ANSWER_LENGTH) {
                 throw invalid(field.key() + " is too long");
             }
-            if (field.kind() == FormField.Kind.DATE) {
+            if (!draft && field.kind() == FormField.Kind.DATE) {
                 requirePastDate(field.key(), answer.strip());
             }
             clean.put(field.key(), answer.strip());

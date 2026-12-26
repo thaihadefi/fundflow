@@ -15,7 +15,6 @@ import com.fundflow.investor.dto.SubmitProfileRequest;
 import com.fundflow.security.CurrentUser;
 import com.fundflow.security.Role;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -23,19 +22,26 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
+/**
+ * The KYC workflow: the investor submits a profile, then Compliance approves it, rejects it, or
+ * asks for changes. After changes are requested the investor edits, resubmits, and review starts again.
+ */
 @Service
 @Transactional(readOnly = true)
 public class InvestorService {
 
+    private final DocumentService documents;
     private final InvestorRepository investors;
     private final ReviewCommentRepository comments;
     private final KycRules rules;
     private final ActivityService activityService;
     private final ApplicationEventPublisher events;
 
-    public InvestorService(InvestorRepository investors, ReviewCommentRepository comments, KycRules rules,
+    public InvestorService(DocumentService documents, InvestorRepository investors, ReviewCommentRepository comments, KycRules rules,
             ActivityService activityService, ApplicationEventPublisher events) {
+        this.documents = documents;
         this.investors = investors;
         this.comments = comments;
         this.rules = rules;
@@ -54,34 +60,105 @@ public class InvestorService {
     /** First submission, or a resubmission after Compliance asked for changes. */
     @Transactional
     public InvestorResponse submitMine(SubmitProfileRequest request, CurrentUser user) {
-        Investor investor = investors.findByUserId(user.id()).orElseGet(() -> new Investor(user.id()));
+        return save(request, user, false);
+    }
+
+    /** Saves unfinished answers. Nothing is reviewed yet, so there is no timeline entry and no e-mail. */
+    @Transactional
+    public InvestorResponse draft(SubmitProfileRequest request, CurrentUser user) {
+        return save(request, user, true);
+    }
+
+    private InvestorResponse save(SubmitProfileRequest request, CurrentUser user, boolean draft) {
+        // 1. May this profile be edited now?
+        Investor investor = investors.findLockedByUserId(user.id()).orElseGet(() -> new Investor(user.id()));
         boolean isNew = investor.getId() == null;
-        if (!isNew && investor.getKycStatus() != KycStatus.CHANGES_REQUESTED) {
+        if (!isNew) {
+            requireVersion(investor, request.version());
+        }
+        boolean first = investor.getKycStatus() == KycStatus.DRAFT;
+        if (!first && investor.getKycStatus() != KycStatus.CHANGES_REQUESTED) {
             throw new BusinessException(ErrorCode.INVALID_STATUS,
                     "The profile can only be edited when Compliance asks for changes");
         }
-        rules.requireCountry(request.country());
-        Map<String, String> answers = rules.validateAnswers(request.investorType(), request.details());
-        investor.submit(request.legalName().strip(), request.country(), request.investorType(), answers);
+
+        // 2. Check the answers against the questions for this investor type, then save.
+        rules.applyAnswers(investor, request, draft);
         try {
             investors.saveAndFlush(investor);
         } catch (DataIntegrityViolationException e) {
             // UNIQUE (user_id): the same user created a profile at the same moment.
             throw new BusinessException(ErrorCode.CONCURRENT_CHANGE, "A profile was just created; reload the page");
         }
+
+        if (draft) {
+            return toResponse(investor, false);
+        }
+        documents.checkSubmission(investor);
+
+        // 3. The investor has answered Compliance's comments, so close them.
         openComments(investor).forEach(ReviewComment::resolve);
-        publish(investor, isNew ? "SUBMITTED" : "RESUBMITTED", user, null, null);
+        publish(investor, first ? "SUBMITTED" : "RESUBMITTED", user, null, null);
         return toResponse(investor, false);
     }
 
     public List<InvestorSummary> list(KycStatus status) {
+        if (status == KycStatus.DRAFT) {
+            return List.of();
+        }
         return investors.findByKycStatusOrderByCreatedAt(status).stream().map(InvestorSummary::from).toList();
     }
 
     public InvestorResponse getForReview(UUID id) {
-        return toResponse(require(id), true);
+        return toResponse(reviewProfile(id), true);
     }
 
+    /** A draft is private to its investor, so for Compliance it does not exist yet. */
+    private Investor reviewProfile(UUID id) {
+        Investor investor = require(id);
+        if (investor.getKycStatus() == KycStatus.DRAFT) {
+            throw notFound();
+        }
+        return investor;
+    }
+
+    public List<KycPolicy.Document> requirements(InvestorType type) {
+        return rules.documents(type);
+    }
+
+    @Transactional
+    public InvestorResponse upload(String type, MultipartFile file, CurrentUser user) {
+        // Submission takes this same lock, so the files cannot change after review starts.
+        Investor investor = investors.findLockedByUserId(user.id()).orElseThrow(() ->
+                new BusinessException(ErrorCode.INVALID_REQUEST, "Save a draft before uploading documents"));
+        if (investor.getKycStatus() != KycStatus.DRAFT && investor.getKycStatus() != KycStatus.CHANGES_REQUESTED) {
+            throw new BusinessException(ErrorCode.INVALID_STATUS, "This profile cannot be edited");
+        }
+        documents.upload(investor, type, file);
+        return toResponse(investor, false);
+    }
+
+    DocumentService.Download download(UUID id, String type, CurrentUser user) {
+        requireReadable(id, user);
+        return documents.read(id, type);
+    }
+
+    /** The UPDATE decides whether 24 hours have passed, so two reviewers cannot both send one. */
+    @Transactional
+    public InvestorResponse remind(UUID id, CurrentUser reviewer) {
+        Investor investor = reviewProfile(id);
+        if (investor.getKycStatus() != KycStatus.CHANGES_REQUESTED) {
+            throw new BusinessException(ErrorCode.INVALID_STATUS, "No changes are pending");
+        }
+        if (investors.remind(id, investor.getVersion()) == 0) {
+            throw new BusinessException(ErrorCode.INVALID_STATUS, "A reminder was already sent today");
+        }
+        publish(investor, "REMINDED", reviewer, null, new Notice(investor.getUserId(),
+                "Profile reminder", "Please update and resubmit your profile."));
+        return toResponse(investor, true);
+    }
+
+    /** The reviewer must confirm exactly the checks this investor needs, no more and no fewer. */
     @Transactional
     public InvestorResponse approve(UUID id, ReviewRequests.Approve request, CurrentUser reviewer) {
         Investor investor = requireReviewable(id, request.version());
@@ -96,6 +173,7 @@ public class InvestorService {
                 "Your profile is approved", "You can now subscribe to open funds.");
     }
 
+    /** Sends the profile back with one or more comments, each attached to a field. */
     @Transactional
     public InvestorResponse requestChanges(UUID id, ReviewRequests.RequestChanges request, CurrentUser reviewer) {
         Investor investor = requireReviewable(id, request.version());
@@ -120,11 +198,15 @@ public class InvestorService {
     }
 
     public List<ActivityResponse> timeline(UUID id, CurrentUser user) {
-        Investor investor = require(id);
+        requireReadable(id, user);
+        return activityService.timeline(Subject.INVESTOR, id);
+    }
+
+    private void requireReadable(UUID id, CurrentUser user) {
+        Investor investor = user.role() == Role.COMPLIANCE ? reviewProfile(id) : require(id);
         if (user.role() != Role.COMPLIANCE && !investor.getUserId().equals(user.id())) {
             throw notFound();
         }
-        return activityService.timeline(Subject.INVESTOR, id);
     }
 
     public Investor require(UUID id) {
@@ -143,13 +225,18 @@ public class InvestorService {
         return investors.findByUserId(userId).orElseThrow(InvestorService::notFound);
     }
 
-    private Investor requireReviewable(UUID id, long versionSeen) {
-        Investor investor = require(id);
-        // Covers a change made while the reviewer was reading. A change made during this
+    private static void requireVersion(Investor investor, Long versionSeen) {
+        // Covers a change made while the profile was open. A change made during this
         // transaction is caught by @Version when the update is written.
-        if (investor.getVersion() != versionSeen) {
+        if (versionSeen == null || investor.getVersion() != versionSeen) {
             throw new BusinessException(ErrorCode.CONCURRENT_CHANGE, "The profile changed since you opened it; reload it");
         }
+    }
+
+    /** Every review decision starts here: right version, and still waiting for review. */
+    private Investor requireReviewable(UUID id, long versionSeen) {
+        Investor investor = reviewProfile(id);
+        requireVersion(investor, versionSeen);
         if (investor.getKycStatus() != KycStatus.PENDING) {
             throw new BusinessException(ErrorCode.INVALID_STATUS, "The profile is not waiting for review");
         }
@@ -171,6 +258,7 @@ public class InvestorService {
         return comments.findByInvestorIdAndResolvedAtIsNullOrderByCreatedAt(investor.getId());
     }
 
+    /** The checklist is internal to Compliance, so the investor gets an empty one. */
     private InvestorResponse toResponse(Investor investor, boolean forCompliance) {
         List<OpenComment> open = openComments(investor).stream()
                 .map(comment -> new OpenComment(comment.getFieldKey(), comment.getMessage()))
@@ -185,6 +273,7 @@ public class InvestorService {
                 investor.getRejectReason(),
                 investor.getVersion(),
                 rules.fields(investor.getInvestorType()),
+                documents.list(investor),
                 open,
                 forCompliance ? rules.checklist(investor.getInvestorType(), investor.getCountry()) : List.of(),
                 forCompliance ? investor.getConfirmedChecklist() : List.of());

@@ -11,6 +11,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
+/** A private fund. The hard cap is the most money it may accept. */
 @Entity
 public class Fund {
 

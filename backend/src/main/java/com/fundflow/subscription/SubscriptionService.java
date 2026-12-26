@@ -26,8 +26,14 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The subscription workflow. Each public method is one transaction, and each one changes the
- * subscription row before the fund row, so two requests can never wait for each other in a circle.
+ * The subscription workflow:
+ *
+ * <pre>
+ * investor submits -> Compliance approves -> Fund Manager accepts (uses capacity)
+ * </pre>
+ *
+ * <p>Each public method is one transaction, and each one changes the subscription row before the
+ * fund row, so two requests can never wait for each other in a circle.
  */
 @Service
 @Transactional(readOnly = true)
@@ -54,29 +60,39 @@ public class SubscriptionService {
     /** An offer uses no capacity, so a fund may receive more requests than it can accept. */
     @Transactional
     public SubmitResult submit(SubmitRequest request, String idempotencyKey, CurrentUser user) {
+        // 1. Who is asking, and for which fund?
         Investor investor = investorService.requireApproved(user.id());
         Fund fund = fundService.requireVisible(request.fundId(), user);
 
+        // 2. Save the offer. If the key was used before, this is a retry: return the first result.
         UUID id = UUID.randomUUID();
         if (subscriptions.insertIfNew(id, fund.getId(), investor.getId(), request.amount(), idempotencyKey) == 0) {
             return originalOf(request, idempotencyKey, investor);
         }
 
-        // Checked after the insert, so a retry still gets its original answer after the fund closes.
-        // Throwing here rolls the insert back and leaves the key free.
-        FundService.requireOpen(fund);
-        if (request.amount().compareTo(fund.getMinTicket()) < 0) {
-            throw new BusinessException(ErrorCode.INVALID_REQUEST,
-                    "The minimum for this fund is " + Money.format(fund.getMinTicket()));
-        }
+        // 3. Check the fund's rules. This comes after the insert, so a retry still gets its
+        // original answer after the fund closes. Throwing here rolls the insert back and leaves the key free.
+        // We may miss a concurrent close. The offer uses no capacity and cannot be accepted once closed.
+        checkOffer(fund, request.amount());
+
+        // 4. Record it in the timeline.
         publish(id, "SUBMITTED", user, null, null);
         return new SubmitResult(subscriptions.findResponse(id), false);
     }
 
+    private void checkOffer(Fund fund, BigDecimal amount) {
+        FundService.requireOpen(fund);
+        if (amount.compareTo(fund.getMinTicket()) < 0) {
+            throw new BusinessException(ErrorCode.INVALID_REQUEST,
+                    "The minimum for this fund is " + Money.format(fund.getMinTicket()));
+        }
+    }
+
+    /** Compare the original fund and amount, then return the same offer in its current state. */
     private SubmitResult originalOf(SubmitRequest request, String idempotencyKey, Investor investor) {
         Subscription original = subscriptions.findByInvestorIdAndIdempotencyKey(investor.getId(), idempotencyKey);
         boolean sameRequest = original.getFundId().equals(request.fundId())
-                && original.getRequestedAmount().compareTo(request.amount()) == 0;
+                && original.getOriginalAmount().compareTo(request.amount()) == 0;
         if (!sameRequest) {
             throw new BusinessException(ErrorCode.IDEMPOTENCY_KEY_REUSED,
                     "This Idempotency-Key was already used for a different request");
@@ -85,8 +101,8 @@ public class SubscriptionService {
     }
 
     @Transactional
-    public SubscriptionResponse approve(UUID id, CurrentUser compliance) {
-        Subscription subscription = requireVisible(id, compliance);
+    public SubscriptionResponse approve(UUID id, long version, CurrentUser compliance) {
+        Subscription subscription = requireVersion(id, compliance, version);
         changeStatus(subscription, SubscriptionStatus.COMPLIANCE_APPROVED, null, null);
         return finish(subscription, "COMPLIANCE_APPROVED", compliance, null,
                 "Compliance approved your subscription", "It is now waiting for the fund manager.");
@@ -94,15 +110,18 @@ public class SubscriptionService {
 
     /** Accepts all or part of the offer. This is the only place where capacity is used. */
     @Transactional
-    public SubscriptionResponse accept(UUID id, BigDecimal amount, CurrentUser manager) {
-        Subscription subscription = requireVisible(id, manager);
+    public SubscriptionResponse accept(UUID id, BigDecimal amount, long version, CurrentUser manager) {
+        Subscription subscription = requireVersion(id, manager, version);
         if (amount.compareTo(subscription.getRequestedAmount()) > 0) {
             throw new BusinessException(ErrorCode.INVALID_REQUEST, "Cannot accept more than the investor requested");
         }
+        // 1. Mark the subscription as accepted.
         changeStatus(subscription, SubscriptionStatus.ACCEPTED, amount, null);
-        // If there is no room this throws, and the status change above is rolled back with it.
+        // 2. Use the capacity. If there is no room this throws, and step 1 is rolled back with it.
         BigDecimal committed = fundService.commitCapacity(subscription.getFundId(), amount);
+        // 3. Write down why the fund's committed amount changed.
         ledgerService.recordCommitment(subscription.getFundId(), id, amount, committed, manager.id());
+        // 4. Add to the timeline and queue the e-mail.
         return finish(subscription, "ACCEPTED", manager, "Accepted amount: " + Money.format(amount),
                 "Your subscription was accepted", "Accepted amount: " + Money.format(amount));
     }
@@ -121,19 +140,58 @@ public class SubscriptionService {
 
     /** Each reviewer can only reject at their own step. */
     @Transactional
-    public SubscriptionResponse reject(UUID id, String reason, CurrentUser reviewer) {
-        Subscription subscription = requireVisible(id, reviewer);
+    public SubscriptionResponse reject(UUID id, String reason, long version, CurrentUser reviewer) {
+        return review(id, reason, version, reviewer, SubscriptionStatus.REJECTED);
+    }
+
+    /** Like a rejection, but the investor may correct the offer and send it again. */
+    @Transactional
+    public SubscriptionResponse requestChanges(UUID id, String reason, long version, CurrentUser reviewer) {
+        return review(id, reason, version, reviewer, SubscriptionStatus.CHANGES_REQUESTED);
+    }
+
+    private SubscriptionResponse review(UUID id, String reason, long version, CurrentUser reviewer, SubscriptionStatus next) {
+        Subscription subscription = requireVersion(id, reviewer, version);
         SubscriptionStatus ownStep = reviewer.role() == Role.COMPLIANCE
                 ? SubscriptionStatus.SUBMITTED
                 : SubscriptionStatus.COMPLIANCE_APPROVED;
         if (subscription.getStatus() != ownStep) {
-            throw invalidStatus(subscription, SubscriptionStatus.REJECTED);
+            throw invalidStatus(subscription, next);
         }
-        changeStatus(subscription, SubscriptionStatus.REJECTED, null, reason);
+        changeStatus(subscription, next, null, reason);
+        if (next == SubscriptionStatus.CHANGES_REQUESTED) {
+            return finish(subscription, next.name(), reviewer, reason, "Your subscription needs changes", reason);
+        }
         return finish(subscription, "REJECTED", reviewer, reason,
                 "Your subscription was rejected", "Reason: " + reason);
     }
 
+    /** Goes back to the first step, because Compliance approved a different amount. */
+    @Transactional
+    public SubscriptionResponse resubmit(UUID id, BigDecimal amount, long version, CurrentUser investor) {
+        Subscription subscription = requireVersion(id, investor, version);
+        // Lock the offer before checking the fund. A refusal rolls back this edit.
+        changeStatus(subscription, SubscriptionStatus.SUBMITTED, null, null, amount);
+        checkOffer(fundService.require(subscription.getFundId()), amount);
+        publish(id, "RESUBMITTED", investor, null, null);
+        return subscriptions.findResponse(id);
+    }
+
+    /** The UPDATE decides whether 24 hours have passed, so two reviewers cannot both send one. */
+    @Transactional
+    public SubscriptionResponse remind(UUID id, CurrentUser reviewer) {
+        Subscription subscription = requireVisible(id, reviewer);
+        if (subscription.getStatus() != SubscriptionStatus.CHANGES_REQUESTED) {
+            throw new BusinessException(ErrorCode.INVALID_STATUS, "No changes are pending");
+        }
+        if (subscriptions.remind(id, subscription.getVersion()) == 0) {
+            throw new BusinessException(ErrorCode.INVALID_STATUS, "A reminder was already sent today");
+        }
+        return finish(subscription, "REMINDED", reviewer, null, "Subscription reminder",
+                "Please update and resubmit your subscription.");
+    }
+
+    /** An investor may withdraw an offer until it is accepted. */
     @Transactional
     public SubscriptionResponse cancel(UUID id, CurrentUser investor) {
         Subscription subscription = requireVisible(id, investor);
@@ -142,11 +200,11 @@ public class SubscriptionService {
         return subscriptions.findResponse(id);
     }
 
-    public List<SubscriptionResponse> list(CurrentUser user) {
+    public List<SubscriptionResponse> list(CurrentUser user, UUID fundId) {
         return switch (user.role()) {
-            case INVESTOR -> subscriptions.findByInvestorUser(user.id());
-            case FUND_MANAGER -> subscriptions.findByFundManager(user.id());
-            case COMPLIANCE -> subscriptions.findAllResponses();
+            case INVESTOR -> subscriptions.findByInvestorUser(user.id(), fundId);
+            case FUND_MANAGER -> subscriptions.findByFundManager(user.id(), fundId);
+            case COMPLIANCE -> subscriptions.findAllResponses(fundId);
         };
     }
 
@@ -158,13 +216,32 @@ public class SubscriptionService {
         return activityService.timeline(Subject.SUBSCRIPTION, requireVisible(id, user).getId());
     }
 
+    /**
+     * Two checks: is this step allowed from the status we read, and is that status still true when
+     * we write? The second one stops two people from deciding on the same subscription.
+     */
     private void changeStatus(Subscription subscription, SubscriptionStatus next, BigDecimal acceptedAmount, String reason) {
+        changeStatus(subscription, next, acceptedAmount, reason, subscription.getRequestedAmount());
+    }
+
+    private void changeStatus(Subscription subscription, SubscriptionStatus next, BigDecimal acceptedAmount,
+            String reason, BigDecimal requested) {
         if (!subscription.getStatus().canBecome(next)) {
             throw invalidStatus(subscription, next);
         }
-        if (subscriptions.changeStatus(subscription.getId(), subscription.getStatus(), next, acceptedAmount, reason) == 0) {
+        if (subscriptions.changeStatus(subscription.getId(), subscription.getStatus(), next, acceptedAmount, reason,
+                subscription.getVersion(), requested) == 0) {
             throw new BusinessException(ErrorCode.CONCURRENT_CHANGE, "Someone else just changed this subscription");
         }
+    }
+
+    // After an edit the status can be SUBMITTED again, but the reviewer saw a different amount.
+    private Subscription requireVersion(UUID id, CurrentUser user, long version) {
+        Subscription subscription = requireVisible(id, user);
+        if (subscription.getVersion() != version) {
+            throw new BusinessException(ErrorCode.CONCURRENT_CHANGE, "The subscription changed. Reload it.");
+        }
+        return subscription;
     }
 
     /** Investors see their own, managers see those in their funds, Compliance sees all. */
@@ -178,6 +255,7 @@ public class SubscriptionService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Subscription not found"));
     }
 
+    /** The end of every review step: publish the event, tell the investor, return the new state. */
     private SubscriptionResponse finish(Subscription subscription, String action, CurrentUser actor, String note,
             String title, String text) {
         SubscriptionResponse response = subscriptions.findResponse(subscription.getId());

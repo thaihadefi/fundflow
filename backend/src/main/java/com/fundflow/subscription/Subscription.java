@@ -19,6 +19,9 @@ public class Subscription {
     private UUID id;
     private UUID fundId;
     private UUID investorId;
+    private long version;
+    private Instant remindedAt;
+    private BigDecimal originalAmount;
     private BigDecimal requestedAmount;
     private BigDecimal acceptedAmount;
     @Enumerated(EnumType.STRING)
@@ -30,6 +33,14 @@ public class Subscription {
 
     protected Subscription() {
         // for JPA
+    }
+
+    public long getVersion() {
+        return version;
+    }
+
+    public BigDecimal getOriginalAmount() {
+        return originalAmount == null ? requestedAmount : originalAmount;
     }
 
     public UUID getId() {

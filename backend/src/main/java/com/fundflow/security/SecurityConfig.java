@@ -18,6 +18,10 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import tools.jackson.databind.json.JsonMapper;
 
+/**
+ * Login, logout and CSRF. This class only decides who is logged in; which role may call an endpoint
+ * is written on the controllers with {@code @PreAuthorize}.
+ */
 @Configuration
 @EnableMethodSecurity
 public class SecurityConfig {
@@ -29,12 +33,15 @@ public class SecurityConfig {
     }
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    SecurityFilterChain securityFilterChain(HttpSecurity http, GoogleLogin google) throws Exception {
+        google.configure(http);
         return http
                 .authorizeHttpRequests(auth -> auth
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/register").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/register",
+                                "/api/v1/auth/password/forgot", "/api/v1/auth/password/reset").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/actuator/health", "/api/v1/auth/providers",
+                                "/api/v1/auth/oauth2/google", "/api/v1/auth/oauth2/callback/google").permitAll()
                         .anyRequest().authenticated())
                 // The browser sends the session cookie by itself, so writes also need a CSRF token.
                 // spa() puts the token in the XSRF-TOKEN cookie; the client echoes it in X-XSRF-TOKEN.

@@ -45,7 +45,7 @@ class HardCapConcurrencyTest {
     }
 
     private Callable<String> accept(UUID id, String amount) {
-        return () -> service.accept(id, new BigDecimal(amount), manager).status().name();
+        return () -> service.accept(id, new BigDecimal(amount), 1, manager).status().name();
     }
 
     @RepeatedTest(10)
@@ -61,7 +61,9 @@ class HardCapConcurrencyTest {
     void fiftySmallAcceptancesFillTheFundExactly() throws Exception {
         List<Callable<String>> tasks = IntStream.range(0, 50)
                 .mapToObj(i -> accept(data.readyToAccept(investor, fund, "5"), "5")).toList();
-        assertThat(Collections.frequency(Race.run(tasks), "ACCEPTED")).isEqualTo(20);
+        List<String> results = Race.run(tasks);
+        assertThat(Collections.frequency(results, "ACCEPTED")).isEqualTo(20);
+        assertThat(Collections.frequency(results, "CAPACITY_EXCEEDED")).isEqualTo(30);
         assertThat(data.committed(fund)).isEqualByComparingTo("100");
     }
 
@@ -76,8 +78,8 @@ class HardCapConcurrencyTest {
     void sameAcceptanceVoidedTwiceReleasesCapacityOnce() throws Exception {
         UUID id = data.readyToAccept(investor, fund, "30");
         UUID other = data.readyToAccept(investor, fund, "50");
-        service.accept(id, new BigDecimal("30"), manager);
-        service.accept(other, new BigDecimal("50"), manager);
+        service.accept(id, new BigDecimal("30"), 1, manager);
+        service.accept(other, new BigDecimal("50"), 1, manager);
         Callable<String> voidIt = () -> service.voidAcceptance(id, "Mistake", manager).status().name();
         assertThat(Race.run(Collections.nCopies(5, voidIt))).containsOnlyOnce("VOIDED");
         assertThat(data.committed(fund)).isEqualByComparingTo("50");
@@ -89,7 +91,9 @@ class HardCapConcurrencyTest {
         List<String> results = Race.run(List.of(
                 accept(id, "80"), () -> service.cancel(id, investor).status().name()));
         SubscriptionStatus finalStatus = service.get(id, investor).status();
-        assertThat(results).containsOnlyOnce(finalStatus.name());
+        assertThat(finalStatus).isIn(SubscriptionStatus.ACCEPTED, SubscriptionStatus.CANCELLED);
+        assertThat(results).containsOnlyOnce(finalStatus.name())
+                .containsAnyOf("INVALID_STATUS", "CONCURRENT_CHANGE");
         assertThat(data.committed(fund))
                 .isEqualByComparingTo(finalStatus == SubscriptionStatus.ACCEPTED ? "80" : "0");
     }

@@ -80,13 +80,13 @@ class SubscriptionApiTest {
         UUID second = data.readyToAccept(investor, fund, "80");
         assertThat(data.committed(fund)).isEqualByComparingTo("0");
 
-        api.post(manager, path(first, "accept"), "{\"amount\": 80}").andExpect(status().isOk());
-        api.post(manager, path(second, "accept"), "{\"amount\": 80}")
+        api.post(manager, path(first, "accept"), "{\"version\": 1, \"amount\": 80}").andExpect(status().isOk());
+        api.post(manager, path(second, "accept"), "{\"version\": 1, \"amount\": 80}")
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CAPACITY_EXCEEDED"))
-                .andExpect(jsonPath("$.msg").value("Only $20 is left under the hard cap"));
+                .andExpect(jsonPath("$.msg").value("There is not enough room left under the hard cap"));
         api.get(manager, "/subscriptions/" + second).andExpect(jsonPath("$.data.status").value("COMPLIANCE_APPROVED"));
-        api.post(manager, path(second, "accept"), "{\"amount\": 81}").andExpect(status().isBadRequest());
-        api.post(manager, path(second, "accept"), "{\"amount\": 20}")
+        api.post(manager, path(second, "accept"), "{\"version\": 1, \"amount\": 81}").andExpect(status().isBadRequest());
+        api.post(manager, path(second, "accept"), "{\"version\": 1, \"amount\": 20}")
                 .andExpect(jsonPath("$.data.acceptedAmount").value(20)).andExpect(jsonPath("$.data.requestedAmount").value(80));
         assertThat(data.committed(fund)).isEqualByComparingTo("100");
     }
@@ -94,7 +94,7 @@ class SubscriptionApiTest {
     @Test
     void voidingAddsAReversalAndKeepsHistory() throws Exception {
         UUID id = data.readyToAccept(investor, fund, "80");
-        api.post(manager, path(id, "accept"), "{\"amount\": 60}").andExpect(status().isOk());
+        api.post(manager, path(id, "accept"), "{\"version\": 1, \"amount\": 60}").andExpect(status().isOk());
         api.post(manager, path(id, "void"), "{\"reason\": \"Wrong investor\"}")
                 .andExpect(jsonPath("$.data.status").value("VOIDED"));
         api.post(manager, path(id, "void"), "{\"reason\": \"Again\"}").andExpect(status().isConflict());
@@ -112,10 +112,10 @@ class SubscriptionApiTest {
     void commitmentsAreFinalOnceTheFundCloses() throws Exception {
         UUID id = data.readyToAccept(investor, fund, "80");
         UUID late = data.readyToAccept(investor, fund, "10");
-        api.post(manager, path(id, "accept"), "{\"amount\": 80}").andExpect(status().isOk());
+        api.post(manager, path(id, "accept"), "{\"version\": 1, \"amount\": 80}").andExpect(status().isOk());
         api.post(manager, "/funds/" + fund + "/close", "").andExpect(status().isOk());
         api.post(manager, path(id, "void"), "{\"reason\": \"Late\"}").andExpect(jsonPath("$.code").value("FUND_NOT_OPEN"));
-        api.post(manager, path(late, "accept"), "{\"amount\": 10}").andExpect(jsonPath("$.code").value("FUND_NOT_OPEN"));
+        api.post(manager, path(late, "accept"), "{\"version\": 1, \"amount\": 10}").andExpect(jsonPath("$.code").value("FUND_NOT_OPEN"));
         assertThat(data.committed(fund)).isEqualByComparingTo("80");
         assertThat(data.ledgerTotal(fund)).isEqualByComparingTo("80");
     }
@@ -123,7 +123,7 @@ class SubscriptionApiTest {
     @Test
     void ledgerCannotBeRewritten() throws Exception {
         UUID id = data.readyToAccept(investor, fund, "80");
-        api.post(manager, path(id, "accept"), "{\"amount\": 80}").andExpect(status().isOk());
+        api.post(manager, path(id, "accept"), "{\"version\": 1, \"amount\": 80}").andExpect(status().isOk());
         assertThatThrownBy(() -> db.sql("UPDATE ledger_entry SET amount = 1").update()).hasMessageContaining("append-only");
         assertThatThrownBy(() -> db.sql("DELETE FROM ledger_entry").update()).hasMessageContaining("append-only");
     }
@@ -133,7 +133,7 @@ class SubscriptionApiTest {
         UUID id = data.readyToAccept(investor, fund, "80");
         db.sql("ALTER TABLE ledger_entry ADD CONSTRAINT always_fails CHECK (amount < 0) NOT VALID").update();
         try {
-            api.post(manager, path(id, "accept"), "{\"amount\": 80}")
+            api.post(manager, path(id, "accept"), "{\"version\": 1, \"amount\": 80}")
                     .andExpect(status().isInternalServerError()).andExpect(jsonPath("$.msg").value("Something went wrong"));
             assertThat(data.committed(fund)).isEqualByComparingTo("0");
             api.get(manager, "/subscriptions/" + id).andExpect(jsonPath("$.data.status").value("COMPLIANCE_APPROVED"));
@@ -147,13 +147,13 @@ class SubscriptionApiTest {
     @Test
     void eachRoleActsOnlyAtItsOwnStep() throws Exception {
         UUID id = data.submitted(investor, fund, "80");
-        api.post(manager, path(id, "accept"), "{\"amount\": 80}").andExpect(status().isConflict());
-        api.post(manager, path(id, "reject"), "{\"reason\": \"No\"}").andExpect(status().isConflict());
-        api.post(manager, path(id, "approve"), "").andExpect(status().isForbidden());
-        api.post(compliance, path(id, "approve"), "").andExpect(status().isOk());
-        api.post(compliance, path(id, "reject"), "{\"reason\": \"No\"}").andExpect(status().isConflict());
-        api.post(compliance, path(id, "accept"), "{\"amount\": 80}").andExpect(status().isForbidden());
-        api.post(manager, path(id, "reject"), "{\"reason\": \"No\"}").andExpect(jsonPath("$.data.status").value("REJECTED"));
+        api.post(manager, path(id, "accept"), "{\"version\": 0, \"amount\": 80}").andExpect(status().isConflict());
+        api.post(manager, path(id, "reject"), "{\"version\": 0, \"reason\": \"No\"}").andExpect(status().isConflict());
+        api.post(manager, path(id, "approve"), "{\"version\": 0}").andExpect(status().isForbidden());
+        api.post(compliance, path(id, "approve"), "{\"version\": 0}").andExpect(status().isOk());
+        api.post(compliance, path(id, "reject"), "{\"version\": 1, \"reason\": \"No\"}").andExpect(status().isConflict());
+        api.post(compliance, path(id, "accept"), "{\"version\": 1, \"amount\": 80}").andExpect(status().isForbidden());
+        api.post(manager, path(id, "reject"), "{\"version\": 1, \"reason\": \"No\"}").andExpect(jsonPath("$.data.status").value("REJECTED"));
     }
 
     @Test

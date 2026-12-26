@@ -8,6 +8,12 @@ import org.springframework.stereotype.Component;
 public class IndividualKycPolicy implements KycPolicy {
 
     @Override
+    public List<Document> documents() {
+        return List.of(new Document("PHOTO_ID", "Government-issued photo ID"),
+                new Document("PROOF_OF_ADDRESS", "Proof of address"));
+    }
+
+    @Override
     public InvestorType type() {
         return InvestorType.INDIVIDUAL;
     }

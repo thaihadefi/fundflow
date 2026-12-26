@@ -8,13 +8,24 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
+/**
+ * The clear/flush options on the write queries matter: such a query goes straight to the database,
+ * so Hibernate must forget the copies it holds, or later reads would return old values.
+ */
 public interface SubscriptionRepository extends JpaRepository<Subscription, UUID> {
+    @Modifying
+    @Query(nativeQuery = true, value = """
+            UPDATE subscription SET reminded_at = now()
+            WHERE id = :id AND status = 'CHANGES_REQUESTED'
+              AND version = :version AND (reminded_at IS NULL OR reminded_at <= now() - interval '24 hours')
+            """)
+    int remind(UUID id, long version);
 
     /** One query with joins, instead of loading a fund and an investor for every row. */
     String SELECT_RESPONSE = """
             SELECT new com.fundflow.subscription.dto.SubscriptionResponse(
                 s.id, s.fundId, f.name, s.investorId, i.legalName,
-                s.requestedAmount, s.acceptedAmount, s.status, s.reason, s.createdAt)
+                s.requestedAmount, s.acceptedAmount, s.status, s.reason, s.createdAt, s.version)
             FROM Subscription s
             JOIN Fund f ON f.id = s.fundId
             JOIN Investor i ON i.id = s.investorId
@@ -41,20 +52,23 @@ public interface SubscriptionRepository extends JpaRepository<Subscription, UUID
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
             UPDATE Subscription s
-            SET s.status = :next, s.acceptedAmount = :acceptedAmount, s.reason = :reason, s.updatedAt = CURRENT_TIMESTAMP
-            WHERE s.id = :id AND s.status = :expected
+            SET s.status = :next, s.acceptedAmount = :acceptedAmount, s.reason = :reason, s.updatedAt = CURRENT_TIMESTAMP,
+                s.version = s.version + 1, s.remindedAt = null,
+                s.originalAmount = coalesce(s.originalAmount, s.requestedAmount), s.requestedAmount = :requested
+            WHERE s.id = :id AND s.status = :expected AND s.version = :version
             """)
-    int changeStatus(UUID id, SubscriptionStatus expected, SubscriptionStatus next, BigDecimal acceptedAmount, String reason);
+    int changeStatus(UUID id, SubscriptionStatus expected, SubscriptionStatus next, BigDecimal acceptedAmount,
+            String reason, long version, BigDecimal requested);
 
     @Query(SELECT_RESPONSE + "WHERE s.id = :id")
     SubscriptionResponse findResponse(UUID id);
 
-    @Query(SELECT_RESPONSE + "WHERE i.userId = :userId ORDER BY s.createdAt DESC")
-    List<SubscriptionResponse> findByInvestorUser(UUID userId);
+    @Query(SELECT_RESPONSE + "WHERE i.userId = :userId AND (:fundId IS NULL OR s.fundId = :fundId) ORDER BY s.createdAt DESC")
+    List<SubscriptionResponse> findByInvestorUser(UUID userId, UUID fundId);
 
-    @Query(SELECT_RESPONSE + "WHERE f.managerId = :managerId ORDER BY s.createdAt DESC")
-    List<SubscriptionResponse> findByFundManager(UUID managerId);
+    @Query(SELECT_RESPONSE + "WHERE f.managerId = :managerId AND (:fundId IS NULL OR s.fundId = :fundId) ORDER BY s.createdAt DESC")
+    List<SubscriptionResponse> findByFundManager(UUID managerId, UUID fundId);
 
-    @Query(SELECT_RESPONSE + "ORDER BY s.createdAt DESC")
-    List<SubscriptionResponse> findAllResponses();
+    @Query(SELECT_RESPONSE + "WHERE (:fundId IS NULL OR s.fundId = :fundId) ORDER BY s.createdAt DESC")
+    List<SubscriptionResponse> findAllResponses(UUID fundId);
 }
