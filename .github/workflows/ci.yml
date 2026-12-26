@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# A newer push to a pull request replaces the run of the older one.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  backend:
+    name: Back-end tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+          cache: maven
+      # Testcontainers starts a real PostgreSQL with the Docker that the runner already has.
+      - run: ./mvnw -B test
+
+  frontend:
+    name: Front-end type check and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run build
+
+  # The rule this project is about, checked on the full stack: two servers accept at the same
+  # moment, and the fund must never go over its hard cap. A failed check in k6 fails this job.
+  hard-cap:
+    name: Hard cap under concurrency
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker compose up -d --build --wait
+      - name: Two acceptances at once
+        run: docker run --rm --network host -v "$PWD/k6:/k6:ro" grafana/k6 run /k6/hard-cap-race.js
+      - name: 200 acceptances for 100 places
+        run: docker run --rm --network host -v "$PWD/k6:/k6:ro" grafana/k6 run /k6/hard-cap-load.js
+      - name: Show the logs
+        if: failure()
+        run: docker compose logs --tail 200
