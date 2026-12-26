@@ -1,20 +1,29 @@
 import { useState, type FormEvent } from 'react';
-import { useParams } from 'react-router';
+import { Link, useParams } from 'react-router';
 import { post } from '../api/client';
 import { useAction, useGet } from '../api/hooks';
-import type { Activity, Fund, Subscription } from '../api/types';
-import { CapacityBar, ErrorMessage, Field, Loaded, MoneyField, PageHeader, Status, Timeline } from '../components/ui';
-import { money } from '../format';
+import type { Activity, Fund, Subscription, SubscriptionStatus } from '../api/types';
+import { CapacityBar, ConfirmButton, ErrorMessage, History, Loaded, ModalButton, MoneyField, PageHeader, ReasonButton } from '../components/ui';
+import { money, when } from '../format';
 import { useUser } from '../session';
 
+/** Who moves next. A status that is missing here is an end. */
+const NEXT: Partial<Record<SubscriptionStatus, string>> = {
+  SUBMITTED: 'Compliance checks the request',
+  CHANGES_REQUESTED: 'The investor updates the request',
+  COMPLIANCE_APPROVED: 'The fund manager decides',
+};
+
+/** One subscription, for all three roles. */
 export function SubscriptionPage() {
   const { id } = useParams();
   const subscription = useGet<Subscription>(`/subscriptions/${id}`);
   const activity = useGet<Activity[]>(`/subscriptions/${id}/activity`);
   const fund = useGet<Fund>(subscription.data ? `/funds/${subscription.data.fundId}` : null);
+  const isInvestor = useUser().role === 'INVESTOR';
   const { busy, error, run } = useAction();
 
-  const act = (action: string, body?: unknown) => run(async () => {
+  const act = (action: string, body?: object) => run(async () => {
     try {
       await post(`/subscriptions/${id}/${action}`, body);
     } finally {
@@ -29,24 +38,29 @@ export function SubscriptionPage() {
     <Loaded result={subscription}>
       {(s) => (
         <>
-          <PageHeader title={`${s.investorName} in ${s.fundName}`}><Status value={s.status} /></PageHeader>
+          <PageHeader title={isInvestor ? s.fundName : s.investorName} back={{ to: '/subscriptions', label: 'subscriptions' }} status={s.status}>
+            {/* A new version is a new decision, so nothing typed for the old one stays. */}
+            <Actions key={s.version} subscription={s} fund={fund.data} busy={busy} act={act} />
+          </PageHeader>
+          <ErrorMessage error={error} />
+          {s.status === 'CHANGES_REQUESTED' && <p className="notice waiting">Changes requested: {s.reason}</p>}
           <div className="split">
-            <div className="stack">
-              <section className="card">
-                <dl className="facts num">
-                  <div><dt>Requested</dt><dd>{money(s.requestedAmount)}</dd></div>
-                  <div><dt>{s.status === 'VOIDED' ? 'Accepted, then voided' : 'Accepted'}</dt><dd>{s.acceptedAmount === null ? '–' : money(s.acceptedAmount)}</dd></div>
-                </dl>
-                {s.reason && <p>Reason: {s.reason}</p>}
-                {fund.data && <CapacityBar fund={fund.data} />}
-              </section>
-              <Actions key={s.status} subscription={s} fund={fund.data} busy={busy} act={act} />
-              <ErrorMessage error={error} />
-            </div>
             <section className="card">
-              <h2>History</h2>
-              <Loaded result={activity}>{(items) => <Timeline items={items} />}</Loaded>
+              <h2>Request</h2>
+              <dl className="rows">
+                <div><dt>Fund</dt><dd>{isInvestor ? s.fundName : <Link to={`/funds/${s.fundId}`}>{s.fundName}</Link>}</dd></div>
+                {!isInvestor && <div><dt>Investor</dt><dd>{s.investorName}</dd></div>}
+                <div><dt>Requested</dt><dd className="num">{money(s.requestedAmount)}</dd></div>
+                {s.acceptedAmount !== null && (
+                  <div><dt>{s.status === 'VOIDED' ? 'Accepted, then voided' : 'Accepted'}</dt><dd className="num">{money(s.acceptedAmount)}</dd></div>
+                )}
+                <div><dt>Sent</dt><dd>{when(s.createdAt)}</dd></div>
+                {NEXT[s.status] && <div><dt>Next step</dt><dd>{NEXT[s.status]}</dd></div>}
+                {s.reason && s.status !== 'CHANGES_REQUESTED' && <div><dt>Reason</dt><dd>{s.reason}</dd></div>}
+                {fund.data && <div><dt>Fund capacity</dt><dd className="wide"><CapacityBar fund={fund.data} /></dd></div>}
+              </dl>
             </section>
+            <History result={activity} />
           </div>
         </>
       )}
@@ -58,84 +72,97 @@ interface ActionsProps {
   subscription: Subscription;
   fund?: Fund;
   busy: boolean;
-  act: (action: string, body?: unknown) => void;
+  act: (action: string, body?: object) => void;
 }
 
-/** What the current user may do next, if anything. */
+/** What the current user may do now, if anything. The server checks the role and the status again. */
 function Actions({ subscription: s, fund, busy, act }: ActionsProps) {
   const { role } = useUser();
-  const waiting = s.status === 'SUBMITTED' || s.status === 'COMPLIANCE_APPROVED';
+  // Tells the server which state of the request this decision is about.
+  const { version } = s;
+  const fundIsOpen = fund?.status === 'OPEN'; // a closed fund takes no new or changed money
 
-  if (role === 'INVESTOR' && waiting) {
+  if (role === 'INVESTOR') {
     return (
-      <section className="card">
-        <p>Your request has not been accepted yet, so you can still withdraw it.</p>
-        <button type="button" className="button danger" disabled={busy}
-          onClick={() => confirm('Cancel this subscription? This cannot be undone.') && act('cancel')}>
-          Cancel subscription
-        </button>
-      </section>
+      <>
+        {NEXT[s.status] && (
+          <ConfirmButton label="Withdraw" title="Withdraw this request?" disabled={busy} onConfirm={() => act('cancel')}
+            text={`Your request for ${money(s.requestedAmount)} in ${s.fundName} will be cancelled. To take part later, you need to send a new one.`} />
+        )}
+        {s.status === 'CHANGES_REQUESTED' && fundIsOpen && (
+          <AmountButton label="Update request" submitLabel="Send again" busy={busy} amount={s.requestedAmount} min={fund?.minTicket}
+            text="Compliance checks the request again after you send it." onSubmit={(amount) => act('resubmit', { version, amount })} />
+        )}
+      </>
     );
+  }
+  if (s.status === 'CHANGES_REQUESTED') {
+    return <button type="button" className="button" disabled={busy} onClick={() => act('remind')}>Send reminder</button>;
   }
   if (role === 'COMPLIANCE' && s.status === 'SUBMITTED') {
     return (
-      <section className="card">
-        <h2>Compliance decision</h2>
-        <button type="button" className="button primary" disabled={busy} onClick={() => act('approve')}>Approve</button>
-        <ReasonForm verb="Reject" busy={busy} onSubmit={(reason) => act('reject', { reason })} />
-      </section>
+      <>
+        <RefuseButtons busy={busy} version={version} act={act} />
+        <button type="button" className="button primary" disabled={busy} onClick={() => act('approve', { version })}>Approve</button>
+      </>
     );
   }
   if (role === 'FUND_MANAGER' && s.status === 'COMPLIANCE_APPROVED') {
     return (
-      <section className="card">
-        <h2>Your decision</h2>
-        <AcceptForm subscription={s} busy={busy} onAccept={(amount) => act('accept', { amount })} />
-        <ReasonForm verb="Reject" busy={busy} onSubmit={(reason) => act('reject', { reason })} />
-      </section>
+      <>
+        <RefuseButtons busy={busy} version={version} act={act} />
+        {fundIsOpen && <AmountButton label="Accept" busy={busy} amount={s.requestedAmount} max={s.requestedAmount} previewIn={fund}
+          text={`${s.investorName} requested ${money(s.requestedAmount)}. You may accept less.`}
+          onSubmit={(amount) => act('accept', { version, amount })} />}
+      </>
     );
   }
-  if (role === 'FUND_MANAGER' && s.status === 'ACCEPTED' && fund?.status === 'OPEN') {
+  if (role === 'FUND_MANAGER' && s.status === 'ACCEPTED' && fundIsOpen) {
     return (
-      <section className="card">
-        <h2>Accepted by mistake?</h2>
-        <p className="muted">Voiding gives the capacity back. The ledger keeps both entries. This is possible until the fund closes.</p>
-        <ReasonForm verb="Void acceptance" busy={busy} onSubmit={(reason) => act('void', { reason })} />
-      </section>
+      <ReasonButton label="Void acceptance" title="Void this acceptance?" danger disabled={busy} onSubmit={(reason) => act('void', { reason })}
+        text="The capacity becomes free again, and the ledger keeps both entries. This is possible until the fund closes." />
     );
   }
   return null;
 }
 
-function AcceptForm({ subscription, busy, onAccept }: { subscription: Subscription; busy: boolean; onAccept: (amount: number) => void }) {
-  const [amount, setAmount] = useState(String(subscription.requestedAmount));
-
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    onAccept(Number(amount));
-  }
-
+function RefuseButtons({ busy, version, act }: { busy: boolean; version: number; act: ActionsProps['act'] }) {
   return (
-    <form className="inline-form" onSubmit={submit}>
-      <MoneyField label="Amount to accept (USD)" note="You may accept less than requested." max={subscription.requestedAmount}
-        value={amount} onChange={setAmount} />
-      <button className="button primary" disabled={busy}>Accept</button>
-    </form>
+    <>
+      <ReasonButton label="Reject" title="Reject this request?" danger disabled={busy} onSubmit={(reason) => act('reject', { version, reason })}
+        text="A rejection is final. If the investor can fix the problem, request changes instead." />
+      <ReasonButton label="Request changes" title="Request changes" disabled={busy} onSubmit={(reason) => act('request-changes', { version, reason })}
+        text="The investor receives your reason by email and can send the request again." />
+    </>
   );
 }
 
-function ReasonForm({ verb, busy, onSubmit }: { verb: string; busy: boolean; onSubmit: (reason: string) => void }) {
-  const [reason, setReason] = useState('');
+/** Asks for an amount. With `previewIn`, the bar shows what accepting it would do to that fund. */
+function AmountButton({ label, submitLabel = label, text, amount: initial, min, max, previewIn, busy, onSubmit }: {
+  label: string; submitLabel?: string; text: string; amount: number; min?: number; max?: number; previewIn?: Fund;
+  busy: boolean; onSubmit: (amount: number) => void;
+}) {
+  const [amount, setAmount] = useState(String(initial));
 
-  function submit(event: FormEvent) {
+  function submit(event: FormEvent, close: () => void) {
     event.preventDefault();
-    onSubmit(reason);
+    close();
+    onSubmit(Number(amount));
   }
 
   return (
-    <form className="inline-form" onSubmit={submit}>
-      <Field label="Reason, shown to the investor" required maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
-      <button className="button danger" disabled={busy}>{verb}</button>
-    </form>
+    <ModalButton label={label} title={`${label}${previewIn ? ' subscription' : ''}`} className="button primary" disabled={busy}>
+      {(close) => (
+        <form className="modal-body" onSubmit={(e) => submit(e, close)}>
+          <p>{text}</p>
+          <MoneyField label="Amount" min={min} max={max} value={amount} onChange={setAmount} />
+          {previewIn && <CapacityBar fund={previewIn} adding={Number(amount)} />}
+          <div className="actions">
+            <button type="button" className="button" onClick={close}>Cancel</button>
+            <button className="button primary">{submitLabel}</button>
+          </div>
+        </form>
+      )}
+    </ModalButton>
   );
 }

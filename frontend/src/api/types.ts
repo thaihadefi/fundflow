@@ -2,9 +2,9 @@
 export type Role = 'INVESTOR' | 'COMPLIANCE' | 'FUND_MANAGER';
 export type FundStatus = 'DRAFT' | 'OPEN' | 'CLOSED';
 export type InvestorType = 'INDIVIDUAL' | 'INSTITUTION';
-export type KycStatus = 'PENDING' | 'CHANGES_REQUESTED' | 'APPROVED' | 'REJECTED';
+export type KycStatus = 'DRAFT' | 'PENDING' | 'CHANGES_REQUESTED' | 'APPROVED' | 'REJECTED';
 export type SubscriptionStatus =
-  | 'SUBMITTED' | 'COMPLIANCE_APPROVED' | 'ACCEPTED' | 'REJECTED' | 'CANCELLED' | 'VOIDED';
+  | 'SUBMITTED' | 'CHANGES_REQUESTED' | 'COMPLIANCE_APPROVED' | 'ACCEPTED' | 'REJECTED' | 'CANCELLED' | 'VOIDED';
 
 export interface User { id: string; email: string; role: Role }
 
@@ -21,11 +21,19 @@ export interface Fund {
 
 export interface FormField { key: string; label: string; kind: 'TEXT' | 'DATE' }
 export interface ChecklistItem { code: string; label: string }
+/** A document that KYC asks for. The last three are null until the investor uploads it. */
+export interface KycDocument {
+  type: string;
+  label: string;
+  fileName: string | null;
+  size: number | null;
+  uploadedAt: string | null;
+}
 
 export interface InvestorSummary {
   id: string;
-  legalName: string;
-  country: string;
+  legalName: string | null; // only a draft may lack the name and the country
+  country: string | null;
   investorType: InvestorType;
   kycStatus: KycStatus;
 }
@@ -35,6 +43,7 @@ export interface Investor extends InvestorSummary {
   rejectReason: string | null;
   version: number;
   fields: FormField[];
+  documents: KycDocument[];
   openComments: { field: string; message: string }[];
   checklist: ChecklistItem[];
   confirmedChecklist: string[];
@@ -50,6 +59,7 @@ export interface Subscription {
   acceptedAmount: number | null;
   status: SubscriptionStatus;
   reason: string | null;
+  version: number;
   createdAt: string;
 }
 
@@ -73,3 +83,6 @@ export interface LedgerEntry {
 }
 
 export interface Reconciliation { committedAmount: number; ledgerTotal: number; matches: boolean }
+
+/** `outcome` is ACCEPTED or the code of the error that refused this one. */
+export interface BatchResult { id: string; outcome: string; message: string }

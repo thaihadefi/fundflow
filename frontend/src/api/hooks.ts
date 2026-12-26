@@ -41,5 +41,6 @@ export function useAction() {
     }
   }
 
-  return { busy, error, run };
+  const clearError = useCallback(() => setError(undefined), []);
+  return { busy, error, run, clearError };
 }
