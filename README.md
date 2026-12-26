@@ -35,6 +35,8 @@ Demo accounts, all with the password `demo1234`: `manager@demo.example`, `compli
 
 Google sign-in is optional. In [Google Cloud](https://console.cloud.google.com/auth/clients), configure the consent screen and create a Web application OAuth client. Register `http://localhost:8088/api/v1/auth/oauth2/callback/google` for Docker and `http://localhost:5173/api/v1/auth/oauth2/callback/google` for Vite. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in the Compose environment file or export both before starting the backend locally. Leave either blank to disable Google.
 
+Real e-mail is optional too. Without it, every message stays in the local inbox at http://localhost:8025. Set `GMAIL_USER` and `GMAIL_APP_PASSWORD` (an [app password](https://myaccount.google.com/apppasswords), not the account's own password) to send them on through Gmail as well. Messages to the `.example` demo accounts always stay local.
+
 ## Develop
 
 Needs JDK 25 and Node 24 or newer.

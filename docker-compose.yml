@@ -15,8 +15,20 @@ services:
       retries: 20
 
   # Catches every e-mail; read them at http://localhost:8025
+  # With a Gmail account in the settings it also sends them on for real, except to the demo
+  # accounts: *.example addresses do not exist, and the load test alone writes hundreds of e-mails.
   mail:
     image: axllent/mailpit:latest
+    environment:
+      MP_SMTP_RELAY_HOST: ${GMAIL_USER:+smtp.gmail.com}
+      MP_SMTP_RELAY_PORT: 587
+      MP_SMTP_RELAY_STARTTLS: "true"
+      MP_SMTP_RELAY_AUTH: ${GMAIL_USER:+plain}
+      MP_SMTP_RELAY_USERNAME: ${GMAIL_USER:-}
+      MP_SMTP_RELAY_PASSWORD: ${GMAIL_APP_PASSWORD:-}
+      MP_SMTP_RELAY_OVERRIDE_FROM: ${GMAIL_USER:-}
+      MP_SMTP_RELAY_ALL: ${GMAIL_USER:+true}
+      MP_SMTP_RELAY_BLOCKED_RECIPIENTS: '\.example$$'
     ports: ["127.0.0.1:1025:1025", "127.0.0.1:8025:8025"]
 
   # Two instances share only the database, so nothing may depend on one instance's memory.
