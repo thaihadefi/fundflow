@@ -1,5 +1,7 @@
 # FundFlow
 
+[![CI](https://github.com/thaihadefi/fundflow/actions/workflows/ci.yml/badge.svg)](https://github.com/thaihadefi/fundflow/actions/workflows/ci.yml)
+
 A web application for subscribing to private funds. Investors complete a KYC profile once and offer money to a fund, Compliance reviews both, and the Fund Manager accepts all or part of each offer.
 
 The central rule: **the amount a fund accepts never exceeds its hard cap**, even when several people accept at the same moment on different servers.
@@ -52,6 +54,8 @@ k6 run k6/hard-cap-load.js       # 200 acceptances for 100 places
 ```
 
 The k6 scripts need the full stack with the demo accounts.
+
+GitHub Actions runs all of these for every pull request, the k6 scripts against two application servers.
 
 ## Structure
 
