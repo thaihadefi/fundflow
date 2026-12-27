@@ -16,8 +16,9 @@ INSERT INTO investor (id, user_id, legal_name, country, investor_type, details, 
      'APPROVED', '["BENEFICIAL_OWNERS", "REGISTRATION", "SANCTIONS", "SIGNATORY"]', 1, now())
 ON CONFLICT DO NOTHING;
 
-INSERT INTO fund (id, manager_id, name, hard_cap, min_ticket, status, created_at) VALUES
-    ('00000000-0000-0000-0002-000000000001', '00000000-0000-0000-0000-000000000001', 'Mekong Growth Fund I', 100000000, 1000000, 'OPEN', now())
+INSERT INTO fund (id, manager_id, name, currency, hard_cap, min_ticket, status, created_at) VALUES
+    ('00000000-0000-0000-0002-000000000001', '00000000-0000-0000-0000-000000000001', 'Mekong Growth Fund I', 'USD', 100000000, 1000000, 'OPEN', now()),
+    ('00000000-0000-0000-0002-000000000002', '00000000-0000-0000-0000-000000000001', 'Saigon Infrastructure Fund', 'VND', 500000000000, 1000000000, 'OPEN', now())
 ON CONFLICT DO NOTHING;
 
 -- Two 80M subscriptions waiting for the manager of a 100M fund.

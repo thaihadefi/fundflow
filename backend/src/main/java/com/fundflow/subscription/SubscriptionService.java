@@ -82,9 +82,10 @@ public class SubscriptionService {
 
     private void checkOffer(Fund fund, BigDecimal amount) {
         FundService.requireOpen(fund);
+        Money.validate(amount, fund.getCurrency());
         if (amount.compareTo(fund.getMinTicket()) < 0) {
             throw new BusinessException(ErrorCode.INVALID_REQUEST,
-                    "The minimum for this fund is " + Money.format(fund.getMinTicket()));
+                    "The minimum for this fund is " + Money.format(fund.getMinTicket(), fund.getCurrency()));
         }
     }
 
@@ -112,6 +113,8 @@ public class SubscriptionService {
     @Transactional
     public SubscriptionResponse accept(UUID id, BigDecimal amount, long version, CurrentUser manager) {
         Subscription subscription = requireVersion(id, manager, version);
+        Fund fund = fundService.require(subscription.getFundId());
+        Money.validate(amount, fund.getCurrency());
         if (amount.compareTo(subscription.getRequestedAmount()) > 0) {
             throw new BusinessException(ErrorCode.INVALID_REQUEST, "Cannot accept more than the investor requested");
         }
@@ -122,8 +125,8 @@ public class SubscriptionService {
         // 3. Write down why the fund's committed amount changed.
         ledgerService.recordCommitment(subscription.getFundId(), id, amount, committed, manager.id());
         // 4. Add to the timeline and queue the e-mail.
-        return finish(subscription, "ACCEPTED", manager, "Accepted amount: " + Money.format(amount),
-                "Your subscription was accepted", "Accepted amount: " + Money.format(amount));
+        String message = "Accepted amount: " + Money.format(amount, fund.getCurrency());
+        return finish(subscription, "ACCEPTED", manager, message, "Your subscription was accepted", message);
     }
 
     /** Undoes an acceptance made by mistake. The ledger keeps both the commitment and its reversal. */

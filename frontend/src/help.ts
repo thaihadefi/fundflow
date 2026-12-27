@@ -147,7 +147,7 @@ export const TOPICS: Topic[] = [
         question: 'What are the steps in the life of a fund?',
         answer: [
           'A new fund is a draft that only you can see. Open it to receive requests. Close it when you are done.',
-          'The hard cap and the minimum cannot be changed after the fund is created. A closed fund cannot be opened again.',
+          'The currency, hard cap and minimum cannot be changed after the fund is created. A closed fund cannot be opened again.',
         ],
       },
       {
@@ -166,7 +166,7 @@ export const TOPICS: Topic[] = [
       {
         id: 'export',
         question: 'Can I export the subscriptions?',
-        answer: ['Yes. Open your fund and choose Export CSV. The file lists every request with its status, amounts, date and reason.'],
+        answer: ['Yes. Open your fund and choose Export CSV. The file lists every request with its status, currency, amounts, date and reason.'],
       },
     ],
   },
@@ -191,6 +191,14 @@ export const TOPICS: Topic[] = [
     id: 'capacity',
     title: 'Hard cap and ledger',
     questions: [
+      {
+        id: 'currency',
+        question: 'Which currency does a fund use?',
+        answer: [
+          'The manager chooses one currency when creating the fund. All amounts for that fund use it. FundFlow does not convert money between currencies.',
+          'You can use USD, EUR, GBP, SGD or VND. VND uses whole amounts. The others allow up to two decimal places.',
+        ],
+      },
       {
         id: 'hard-cap',
         question: 'What is the hard cap?',

@@ -2,6 +2,7 @@ package com.fundflow.fund;
 
 import com.fundflow.common.BusinessException;
 import com.fundflow.common.ErrorCode;
+import com.fundflow.common.Money;
 import com.fundflow.fund.dto.CreateFundRequest;
 import com.fundflow.fund.dto.FundResponse;
 import com.fundflow.security.CurrentUser;
@@ -35,10 +36,12 @@ public class FundService {
 
     @Transactional
     public FundResponse create(CreateFundRequest request, CurrentUser user) {
+        Money.validate(request.hardCap(), request.currency());
+        Money.validate(request.minTicket(), request.currency());
         if (request.minTicket().compareTo(request.hardCap()) > 0) {
             throw new BusinessException(ErrorCode.INVALID_REQUEST, "minTicket must not exceed hardCap");
         }
-        Fund fund = new Fund(user.id(), request.name().strip(), request.hardCap(), request.minTicket());
+        Fund fund = new Fund(user.id(), request.name().strip(), request.currency(), request.hardCap(), request.minTicket());
         return FundResponse.from(funds.save(fund), user.id());
     }
 

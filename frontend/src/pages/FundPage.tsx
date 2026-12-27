@@ -46,10 +46,10 @@ export function FundPage() {
           <ErrorMessage error={error} />
           <section className="card card-body">
             <dl className="figures num">
-              <div><dt>Committed</dt><dd>{money(f.committedAmount)}</dd></div>
-              <div><dt>Room left</dt><dd>{money(f.remaining)}</dd></div>
-              <div><dt>Hard cap</dt><dd>{money(f.hardCap)}</dd></div>
-              <div><dt>Minimum subscription</dt><dd>{money(f.minTicket)}</dd></div>
+              <div><dt>Committed</dt><dd>{money(f.committedAmount, f.currency)}</dd></div>
+              <div><dt>Room left</dt><dd>{money(f.remaining, f.currency)}</dd></div>
+              <div><dt>Hard cap</dt><dd>{money(f.hardCap, f.currency)}</dd></div>
+              <div><dt>Minimum subscription</dt><dd>{money(f.minTicket, f.currency)}</dd></div>
             </dl>
             <CapacityBar fund={f} amounts="none" />
           </section>
@@ -124,7 +124,7 @@ function BatchAccept({ fund, rows, onClose }: { fund: Fund; rows: Subscription[]
               return (
                 <li key={s.id}>
                   <span>
-                    {s.investorName} <span className="muted num">{money(s.requestedAmount)}</span>
+                    {s.investorName} <span className="muted num">{money(s.requestedAmount, s.currency)}</span>
                     {refused && <span className="field-error small block">{result.message}</span>}
                   </span>
                   {result && <span className={`tag ${refused ? 'bad' : 'good'}`}>{refused ? 'Not accepted' : 'Accepted'}</span>}
@@ -157,7 +157,7 @@ function Ledger({ fund }: { fund: Fund }) {
     <section className="card">
       <div className="card-head">
         <span className="muted">Entries are never changed or removed. A voided acceptance adds a reversal.</span>
-        {check && <span className={`tag ${check.matches ? 'good' : 'bad'}`}>{check.matches ? 'Matches committed amount' : `Ledger total is ${money(check.ledgerTotal)}`}</span>}
+        {check && <span className={`tag ${check.matches ? 'good' : 'bad'}`}>{check.matches ? 'Matches committed amount' : `Ledger total is ${money(check.ledgerTotal, fund.currency)}`}</span>}
       </div>
       <ErrorMessage error={reconciliation.error} onRetry={reconciliation.reload} />
       <Loaded result={ledger}>
@@ -171,8 +171,8 @@ function Ledger({ fund }: { fund: Fund }) {
                     <td><Link className="name" to={`/subscriptions/${entry.subscriptionId}`}>{words(entry.type)}</Link></td>
                     <td className="wide-only muted">{entry.actorEmail}</td>
                     <td className="num muted">{when(entry.createdAt)}</td>
-                    <td className="right num">{money(entry.amount)}</td>
-                    <td className="right num">{money(entry.committedAfter)}</td>
+                    <td className="right num">{money(entry.amount, fund.currency)}</td>
+                    <td className="right num">{money(entry.committedAfter, fund.currency)}</td>
                   </tr>
                 ))}
               </tbody>

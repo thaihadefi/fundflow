@@ -1,5 +1,6 @@
 package com.fundflow.fund;
 
+import com.fundflow.common.Currency;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -20,6 +21,9 @@ public class Fund {
     private UUID id;
     private UUID managerId;
     private String name;
+    @Enumerated(EnumType.STRING)
+    @Column(updatable = false, nullable = false, length = 3)
+    private Currency currency;
     private BigDecimal hardCap;
     private BigDecimal minTicket;
     /**
@@ -36,9 +40,10 @@ public class Fund {
         // for JPA
     }
 
-    public Fund(UUID managerId, String name, BigDecimal hardCap, BigDecimal minTicket) {
+    public Fund(UUID managerId, String name, Currency currency, BigDecimal hardCap, BigDecimal minTicket) {
         this.managerId = managerId;
         this.name = name;
+        this.currency = currency;
         this.hardCap = hardCap;
         this.minTicket = minTicket;
         this.status = FundStatus.DRAFT;
@@ -55,6 +60,10 @@ public class Fund {
 
     public String getName() {
         return name;
+    }
+
+    public Currency getCurrency() {
+        return currency;
     }
 
     public BigDecimal getHardCap() {

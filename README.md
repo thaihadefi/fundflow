@@ -58,7 +58,7 @@ Not drawn: before it is accepted, an offer can also be rejected by a reviewer or
 | Private fund | A pool of money from selected investors, managed by a fund manager |
 | Subscription | An investor's offer to put an amount into a fund |
 | KYC | "Know your customer": checking who an investor is before taking their money |
-| Hard cap | The most money a fund may take |
+| Hard cap | The most money a fund may take, in the fund's own currency |
 | Committed | The money the fund has accepted so far |
 | Ledger | A list of every change to the committed amount. Lines are only added, never edited |
 
@@ -136,7 +136,7 @@ Open **http://localhost:8088**. Every demo account has the password `demo1234`.
 | `an@demo.example`, `lotus@demo.example` | Investors who are already approved |
 | `new@demo.example` | An investor who has not filled in a profile yet |
 
-**See the hard cap yourself:** log in as the manager and open *Subscriptions*. Two offers of $80M are waiting for a fund of $100M. Accept one, then try to accept the other.
+**See the hard cap yourself:** log in as the manager and open *Subscriptions*. Two offers of $80M are waiting for a fund of $100M. Accept one, then try to accept the other. There is also a fund in Vietnamese dong.
 
 The emails that the application sends appear at http://localhost:8025. The *Help* page answers common questions for each role. To stop, run `docker compose down`; add `-v` to delete the data too.
 
@@ -182,6 +182,7 @@ The code is grouped by what it is about:
 | Someone asks "where did this number come from?" | A ledger that the database refuses to edit | A mistake is corrected by a new line, so the history stays complete |
 | People and companies need different checks | **Strategy** pattern: [`KycPolicy`](backend/src/main/java/com/fundflow/investor/KycPolicy.java) | A new type of investor is a new class, and the review process stays the same |
 | One change needs a history line and an email | **Observer** pattern: [`WorkflowEvent`](backend/src/main/java/com/fundflow/common/WorkflowEvent.java) | The business code announces what happened and does not know who listens |
+| Funds use dollars, euros or dong | Each fund has one currency (USD, EUR, GBP, SGD or VND) and nothing is converted | With a changing exchange rate, a fund could go over its cap without anyone doing anything |
 | Should this be microservices? | No, one application | Accepting changes the offer, the fund and the ledger together. One database transaction does that safely and simply |
 
 <details>

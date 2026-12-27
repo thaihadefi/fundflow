@@ -2,8 +2,8 @@ import { useRef, useState, type FormEvent, type RefObject } from 'react';
 import { Link } from 'react-router';
 import { ApiError, newIdempotencyKey, post } from '../api/client';
 import { useAction, useGet } from '../api/hooks';
-import type { Fund, FundStatus, Investor, Subscription } from '../api/types';
-import { CapacityBar, Empty, ErrorMessage, Field, Loaded, ModalButton, MoneyField, PageHeader, SearchBox, Status, StatusFilter } from '../components/ui';
+import { currencies, type Currency, type Fund, type FundStatus, type Investor, type Subscription } from '../api/types';
+import { CapacityBar, Empty, ErrorMessage, Field, Loaded, ModalButton, MoneyField, PageHeader, SearchBox, SelectField, Status, StatusFilter } from '../components/ui';
 import { money } from '../format';
 import { useUser } from '../session';
 
@@ -38,7 +38,7 @@ export function FundsPage() {
       )}
       {sent && (
         <p className="notice" role="status">
-          Your request for {money(sent.requestedAmount)} in {sent.fundName} was sent. <Link to={`/subscriptions/${sent.id}`}>Track it</Link>
+          Your request for {money(sent.requestedAmount, sent.currency)} in {sent.fundName} was sent. <Link to={`/subscriptions/${sent.id}`}>Track it</Link>
         </p>
       )}
       <div className="toolbar">
@@ -64,7 +64,7 @@ export function FundsPage() {
                         <tr key={fund.id}>
                           <td>{isInvestor ? <span className="name">{fund.name}</span> : <Link className="name" to={`/funds/${fund.id}`}>{fund.name}</Link>}</td>
                           <td><Status value={fund.status} /></td>
-                          <td className="right num wide-only">{money(fund.minTicket)}</td>
+                          <td className="right num wide-only">{money(fund.minTicket, fund.currency)}</td>
                           <td className="bar-cell"><CapacityBar fund={fund} amounts="short" /></td>
                           {isInvestor && <td className="right">{canSubscribe && fund.status === 'OPEN' && <Subscribe fund={fund} attempts={attempts} onSent={setSent} />}</td>}
                         </tr>
@@ -84,6 +84,7 @@ export function FundsPage() {
 
 function CreateFund({ onCreated }: { onCreated: () => void }) {
   const [name, setName] = useState('');
+  const [currency, setCurrency] = useState<Currency>('USD');
   const [hardCap, setHardCap] = useState('');
   const [minTicket, setMinTicket] = useState('');
   const { busy, error, run } = useAction();
@@ -91,10 +92,11 @@ function CreateFund({ onCreated }: { onCreated: () => void }) {
   function submit(event: FormEvent, close: () => void) {
     event.preventDefault();
     run(async () => {
-      await post('/funds', { name, hardCap: Number(hardCap), minTicket: Number(minTicket) });
+      await post('/funds', { name, currency, hardCap: Number(hardCap), minTicket: Number(minTicket) });
       close();
       setName('');
       setHardCap('');
+      setCurrency('USD');
       setMinTicket('');
       onCreated();
     });
@@ -104,11 +106,14 @@ function CreateFund({ onCreated }: { onCreated: () => void }) {
     <ModalButton label="New fund" className="button primary" busy={busy}>
       {(close) => (
         <form className="modal-body" onSubmit={(e) => submit(e, close)}>
-          <p>The fund starts as a draft that only you can see. The amounts cannot be changed later.</p>
+          <p>The fund starts as a draft that only you can see. The currency and amounts cannot be changed later.</p>
           <Field label="Name" required maxLength={200} value={name} onChange={(e) => setName(e.target.value)} />
+          <SelectField label="Currency" value={currency} onChange={(e) => setCurrency(e.target.value as Currency)}>
+            {currencies.map(code => <option key={code}>{code}</option>)}
+          </SelectField>
           <div className="columns">
-            <MoneyField label="Hard cap" value={hardCap} onChange={setHardCap} />
-            <MoneyField label="Minimum subscription" value={minTicket} onChange={setMinTicket} />
+            <MoneyField currency={currency} label="Hard cap" value={hardCap} onChange={setHardCap} />
+            <MoneyField currency={currency} label="Minimum subscription" value={minTicket} onChange={setMinTicket} />
           </div>
           <ErrorMessage error={error} />
           <div className="actions">
@@ -146,7 +151,7 @@ function Subscribe({ fund, attempts, onSent }: { fund: Fund; attempts: RefObject
       {(close) => (
         <form className="modal-body" onSubmit={(e) => submit(e, close)}>
           <p>Compliance checks your request first. Then the fund manager accepts all of it, part of it, or refuses it.</p>
-          <MoneyField label="Amount" min={fund.minTicket} note={`At least ${money(fund.minTicket)}`} value={amount} onChange={setAmount} />
+          <MoneyField currency={fund.currency} label="Amount" min={fund.minTicket} note={`At least ${money(fund.minTicket, fund.currency)}`} value={amount} onChange={setAmount} />
           <ErrorMessage error={error} />
           <div className="actions">
             <button type="button" className="button" disabled={busy} onClick={close}>Cancel</button>
