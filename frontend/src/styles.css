@@ -85,6 +85,10 @@ a:hover { text-decoration: underline; text-underline-offset: 2px; }
 .menu :is(a, button) { display: block; width: 100%; padding: var(--s2) var(--s4); font: inherit; text-align: left; color: var(--text); background: none; border: 0; cursor: pointer; }
 .menu :is(a, button):hover { background: var(--sunken); text-decoration: none; }
 
+.help-link { align-self: center; font-weight: 500; color: var(--muted); }
+.help-link:is(:hover, .active) { color: var(--accent); text-decoration: none; }
+.topbar > .button { align-self: center; margin-left: auto; }
+
 /* Page */
 main { max-width: 1360px; margin: 0 auto; padding: var(--s5); display: grid; gap: var(--s4); align-content: start; }
 main > *, .split > *, .stack > * { min-width: 0; }
@@ -174,6 +178,20 @@ td .under { display: block; color: var(--muted); font-size: var(--text-sm); }
 .timeline strong { font-weight: 500; font-size: var(--text-base); }
 .timeline time { white-space: nowrap; }
 
+/* Help: the topics stay in view while the answers scroll. The margin keeps a target clear of the top bar. */
+.help { display: grid; gap: var(--s5); }
+.help:has(.help-topics) { grid-template-columns: 220px minmax(0, 760px); align-items: start; }
+.help-topics { position: sticky; top: 80px; display: grid; }
+.help-topics a { padding: 6px 0; }
+.help :is(section, details) { scroll-margin-top: 72px; }
+.help h3 { font-size: var(--text-base); font-weight: 600; background: var(--sunken); }
+.help .rows + h3 { border-top: 1px solid var(--border); }
+details + details { border-top: 1px solid var(--border); }
+summary { padding: var(--s3) var(--s4); font-weight: 500; cursor: pointer; }
+summary:hover { background: var(--sunken); }
+summary:focus-visible { outline-offset: -2px; }
+details p { max-width: 65ch; padding: 0 var(--s4) var(--s3) var(--s6); }
+
 /* Controls */
 .button {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--control); padding: 0 var(--s3);
@@ -257,6 +275,9 @@ progress::-moz-progress-bar { background: var(--accent); }
   .links { order: 1; width: 100%; height: 40px; margin: 0; overflow-x: auto; }
   main { padding: var(--s4); }
   .wide-only { display: none; }
+  .help:has(.help-topics) { grid-template-columns: minmax(0, 1fr); }
+  .help-topics { position: static; }
+  .help :is(section, details) { scroll-margin-top: 108px; }
   .rows > div { grid-template-columns: minmax(0, 1fr) auto; }
   .rows dt { grid-column: 1 / -1; }
   .rows .wide { grid-column: 1 / -1; }

@@ -60,7 +60,10 @@ export function SubscriptionPage() {
                 {fund.data && <div><dt>Fund capacity</dt><dd className="wide"><CapacityBar fund={fund.data} /></dd></div>}
               </dl>
             </section>
-            <History result={activity} />
+            <div className="stack">
+              <History result={activity} />
+              <Link className="small" to="/help#statuses">What does each status mean?</Link>
+            </div>
           </div>
         </>
       )}

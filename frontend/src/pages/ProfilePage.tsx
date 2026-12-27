@@ -1,4 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react';
+import { Link } from 'react-router';
 import { ApiError, put, upload } from '../api/client';
 import { useAction, useGet } from '../api/hooks';
 import type { Activity, FormField, Investor, InvestorType, KycDocument } from '../api/types';
@@ -23,7 +24,7 @@ export function ProfilePage() {
   return (
     <>
       <PageHeader title="My profile" status={p?.kycStatus} />
-      {(!p || p.kycStatus === 'DRAFT') && <p className="notice">Fill in your profile once. After Compliance approves it, you can use it for every fund.</p>}
+      {(!p || p.kycStatus === 'DRAFT') && <p className="notice">Fill in your profile once. After Compliance approves it, you can use it for every fund. <Link to="/help#documents">Which documents do I need?</Link></p>}
       {p?.kycStatus === 'PENDING' && <p className="notice">Compliance is reviewing your profile. You will get an email when there is an answer.</p>}
       {p?.kycStatus === 'CHANGES_REQUESTED' && <p className="notice waiting">Compliance left comments below. Fix those points and send the profile again.</p>}
       {p?.kycStatus === 'REJECTED' && <p className="error">Rejected: {p.rejectReason}</p>}

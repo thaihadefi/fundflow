@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { Link } from 'react-router';
 import { login, post } from '../api/client';
 import { useAction, useGet } from '../api/hooks';
 import type { User } from '../api/types';
@@ -97,6 +98,7 @@ export function LoginPage({ onLogin }: { onLogin: (user: User) => void }) {
           </button>
         </p>
       </form>
+      <Link to="/help">Need help?</Link>
     </main>
   );
 }
