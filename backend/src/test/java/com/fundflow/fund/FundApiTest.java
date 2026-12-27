@@ -20,7 +20,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 @IntegrationTest
 class FundApiTest {
 
-    private static final String FUND = "{\"name\": \"Growth I\", \"hardCap\": 100000000, \"minTicket\": 1000000}";
+    private static final String FUND = "{\"name\": \"Growth I\", \"currency\": \"USD\", \"hardCap\": 100000000, \"minTicket\": 1000000}";
 
     @Autowired Api api;
     @Autowired TestData data;
@@ -32,6 +32,17 @@ class FundApiTest {
     void setUp() {
         data.clear();
         manager = data.user(Role.FUND_MANAGER);
+    }
+
+    @Test
+    void requiresSupportedCurrencyAndWholeDong() throws Exception {
+        for (String body : java.util.List.of(
+                FUND.replace("\"currency\": \"USD\", ", ""),
+                FUND.replace("USD", "JPY"),
+                FUND.replace("USD", "VND").replace("100000000,", "100000000.01,"),
+                FUND.replace("USD", "VND").replace("1000000}", "1000000.01}"))) {
+            api.post(manager, "/funds", body).andExpect(status().isBadRequest());
+        }
     }
 
     private String createFund() throws Exception {
@@ -68,9 +79,9 @@ class FundApiTest {
 
     @Test
     void invalidAmountsAreRefused() throws Exception {
-        api.post(manager, "/funds", "{\"name\": \"X\", \"hardCap\": -1, \"minTicket\": 1}").andExpect(status().isBadRequest());
-        api.post(manager, "/funds", "{\"name\": \"X\", \"hardCap\": 10, \"minTicket\": 0.001}").andExpect(status().isBadRequest());
-        api.post(manager, "/funds", "{\"name\": \"X\", \"hardCap\": 10, \"minTicket\": 11}").andExpect(status().isBadRequest());
+        api.post(manager, "/funds", "{\"name\": \"X\", \"currency\": \"USD\", \"hardCap\": -1, \"minTicket\": 1}").andExpect(status().isBadRequest());
+        api.post(manager, "/funds", "{\"name\": \"X\", \"currency\": \"USD\", \"hardCap\": 10, \"minTicket\": 0.001}").andExpect(status().isBadRequest());
+        api.post(manager, "/funds", "{\"name\": \"X\", \"currency\": \"USD\", \"hardCap\": 10, \"minTicket\": 11}").andExpect(status().isBadRequest());
     }
 
     @Test

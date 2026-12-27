@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type SyntheticEvent } from 'react';
 import { Link } from 'react-router';
-import type { Activity, Fund } from '../api/types';
-import { money, shortMoney, when, words } from '../format';
+import type { Activity, Currency, Fund } from '../api/types';
+import { money, shortMoney, symbols, when, words } from '../format';
 import { Icon } from './icons';
 
 /** The title of a page with its status, a way back to the list, and on the right what can be done here. */
@@ -66,7 +66,8 @@ export function Empty({ children }: { children: ReactNode }) {
  * and an amount that does not fit crosses the cap line in red. Only a preview; the server decides.
  */
 export function CapacityBar({ fund, adding = 0, amounts = 'full' }: { fund: Fund; adding?: number; amounts?: 'full' | 'short' | 'none' }) {
-  const text = amounts === 'short' ? shortMoney : money;
+  const format = amounts === 'short' ? shortMoney : money;
+  const text = (amount: number) => format(amount, fund.currency);
   const total = fund.committedAmount + adding;
   const over = Math.round((total - fund.hardCap) * 100) / 100; // whole cents, because 0.1 + 0.2 is not exactly 0.3
   const scale = Math.max(total, fund.hardCap);
@@ -75,7 +76,7 @@ export function CapacityBar({ fund, adding = 0, amounts = 'full' }: { fund: Fund
     <div className="capacity">
       <div className="capacity-track" role="meter" aria-label={`${fund.name}: committed amount`}
         aria-valuemin={0} aria-valuemax={fund.hardCap} aria-valuenow={fund.committedAmount}
-        aria-valuetext={`${money(fund.committedAmount)} of ${money(fund.hardCap)}`}>
+        aria-valuetext={`${money(fund.committedAmount, fund.currency)} of ${money(fund.hardCap, fund.currency)}`}>
         <div className="capacity-fill" style={{ width: percent(fund.committedAmount) }} />
         <div className="capacity-adding" style={{ left: percent(fund.committedAmount), width: percent(Math.min(adding, fund.remaining)) }} />
         {over > 0 && <div className="capacity-over" style={{ width: percent(over) }} />}
@@ -145,12 +146,13 @@ export function SelectField({ label, note, children, ...select }: { label: strin
 }
 
 /** Repeats the amount in short form, because it is easy to miss a zero in 80000000. */
-export function MoneyField(props: { label: string; value: string; onChange: (value: string) => void; note?: ReactNode; max?: number; min?: number }) {
+export function MoneyField(props: { currency: Currency; label: string; value: string; onChange: (value: string) => void; note?: ReactNode; max?: number; min?: number }) {
+  const step = props.currency === 'VND' ? 1 : 0.01;
   return (
-    <Field label={props.label} note={props.note} type="number" inputMode="decimal" step="0.01" min={props.min ?? 0.01} max={props.max}
+    <Field label={props.label} note={props.note} type="number" inputMode="decimal" step={step} min={props.min ?? step} max={props.max}
       required value={props.value} onChange={(e) => props.onChange(e.target.value)}
-      before={<span className="before">$</span>}
-      after={Number(props.value) >= 1000 && <span className="after">{shortMoney(Number(props.value))}</span>} />
+      before={<span className="before">{symbols[props.currency]}</span>}
+      after={Number(props.value) >= 1000 && <span className="after">{shortMoney(Number(props.value), props.currency)}</span>} />
   );
 }
 

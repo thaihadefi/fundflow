@@ -50,9 +50,9 @@ export function SubscriptionPage() {
               <dl className="rows">
                 <div><dt>Fund</dt><dd>{isInvestor ? s.fundName : <Link to={`/funds/${s.fundId}`}>{s.fundName}</Link>}</dd></div>
                 {!isInvestor && <div><dt>Investor</dt><dd>{s.investorName}</dd></div>}
-                <div><dt>Requested</dt><dd className="num">{money(s.requestedAmount)}</dd></div>
+                <div><dt>Requested</dt><dd className="num">{money(s.requestedAmount, s.currency)}</dd></div>
                 {s.acceptedAmount !== null && (
-                  <div><dt>{s.status === 'VOIDED' ? 'Accepted, then voided' : 'Accepted'}</dt><dd className="num">{money(s.acceptedAmount)}</dd></div>
+                  <div><dt>{s.status === 'VOIDED' ? 'Accepted, then voided' : 'Accepted'}</dt><dd className="num">{money(s.acceptedAmount, s.currency)}</dd></div>
                 )}
                 <div><dt>Sent</dt><dd>{when(s.createdAt)}</dd></div>
                 {NEXT[s.status] && <div><dt>Next step</dt><dd>{NEXT[s.status]}</dd></div>}
@@ -90,10 +90,10 @@ function Actions({ subscription: s, fund, busy, act }: ActionsProps) {
       <>
         {NEXT[s.status] && (
           <ConfirmButton label="Withdraw" title="Withdraw this request?" disabled={busy} onConfirm={() => act('cancel')}
-            text={`Your request for ${money(s.requestedAmount)} in ${s.fundName} will be cancelled. To take part later, you need to send a new one.`} />
+            text={`Your request for ${money(s.requestedAmount, s.currency)} in ${s.fundName} will be cancelled. To take part later, you need to send a new one.`} />
         )}
         {s.status === 'CHANGES_REQUESTED' && fundIsOpen && (
-          <AmountButton label="Update request" submitLabel="Send again" busy={busy} amount={s.requestedAmount} min={fund?.minTicket}
+          <AmountButton currency={s.currency} label="Update request" submitLabel="Send again" busy={busy} amount={s.requestedAmount} min={fund?.minTicket}
             text="Compliance checks the request again after you send it." onSubmit={(amount) => act('resubmit', { version, amount })} />
         )}
       </>
@@ -114,8 +114,8 @@ function Actions({ subscription: s, fund, busy, act }: ActionsProps) {
     return (
       <>
         <RefuseButtons busy={busy} fundIsOpen={fundIsOpen} version={version} act={act} />
-        {fundIsOpen && <AmountButton label="Accept" busy={busy} amount={s.requestedAmount} max={s.requestedAmount} previewIn={fund}
-          text={`${s.investorName} requested ${money(s.requestedAmount)}. You may accept less.`}
+        {fundIsOpen && <AmountButton currency={s.currency} label="Accept" busy={busy} amount={s.requestedAmount} max={s.requestedAmount} previewIn={fund}
+          text={`${s.investorName} requested ${money(s.requestedAmount, s.currency)}. You may accept less.`}
           onSubmit={(amount) => act('accept', { version, amount })} />}
       </>
     );
@@ -141,8 +141,8 @@ function RefuseButtons({ busy, fundIsOpen, version, act }: { busy: boolean; fund
 }
 
 /** Asks for an amount. With `previewIn`, the bar shows what accepting it would do to that fund. */
-function AmountButton({ label, submitLabel = label, text, amount: initial, min, max, previewIn, busy, onSubmit }: {
-  label: string; submitLabel?: string; text: string; amount: number; min?: number; max?: number; previewIn?: Fund;
+function AmountButton({ currency, label, submitLabel = label, text, amount: initial, min, max, previewIn, busy, onSubmit }: {
+  currency: Fund['currency']; label: string; submitLabel?: string; text: string; amount: number; min?: number; max?: number; previewIn?: Fund;
   busy: boolean; onSubmit: (amount: number) => void;
 }) {
   const [amount, setAmount] = useState(String(initial));
@@ -158,7 +158,7 @@ function AmountButton({ label, submitLabel = label, text, amount: initial, min, 
       {(close) => (
         <form className="modal-body" onSubmit={(e) => submit(e, close)}>
           <p>{text}</p>
-          <MoneyField label="Amount" min={min} max={max} value={amount} onChange={setAmount} />
+          <MoneyField currency={currency} label="Amount" min={min} max={max} value={amount} onChange={setAmount} />
           {previewIn && <CapacityBar fund={previewIn} adding={Number(amount)} />}
           <div className="actions">
             <button type="button" className="button" onClick={close}>Cancel</button>

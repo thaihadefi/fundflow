@@ -46,6 +46,32 @@ class SubscriptionWorkflowTest {
     }
 
     @Test
+    void wholeDongFromCreationThroughAcceptance() throws Exception {
+        String body = """
+                {"name":"Saigon","currency":"VND","hardCap":100.00,"minTicket":1}
+                """;
+        String result = api.post(manager, "/funds", body).andExpect(jsonPath("$.data.currency").value("VND"))
+                .andReturn().getResponse().getContentAsString();
+        String id = com.jayway.jsonpath.JsonPath.read(result, "$.data.id");
+        String base = "/funds/" + id;
+        api.post(manager, base + "/open", "").andExpect(status().isOk());
+        String offer = "{\"fundId\":\"" + id + "\",\"amount\":100.00}";
+        api.postWithKey(owner, ROOT, offer.replace("100.00", "99.99"), "dong").andExpect(status().isBadRequest());
+        String sent = api.postWithKey(owner, ROOT, offer, "dong").andExpect(jsonPath("$.data.subscription.currency").value("VND"))
+                .andReturn().getResponse().getContentAsString();
+        String subscriptionId = com.jayway.jsonpath.JsonPath.read(sent, "$.data.subscription.id");
+        String path = ROOT + "/" + subscriptionId + "/";
+        api.post(compliance, path + "request-changes", REVIEW.formatted(0)).andExpect(status().isOk());
+        api.post(owner, path + "resubmit", EDIT.formatted(1, "99.99")).andExpect(status().isBadRequest());
+        api.post(owner, path + "resubmit", EDIT.formatted(1, "100.00")).andExpect(status().isOk());
+        service.approve(UUID.fromString(subscriptionId), 2, compliance);
+        api.post(manager, path + "accept", EDIT.formatted(3, "99.99")).andExpect(status().isBadRequest());
+        api.post(manager, path + "accept", EDIT.formatted(3, "100.00")).andExpect(status().isOk());
+        assertThat(api.get(manager, base + "/subscriptions.csv").andReturn().getResponse().getContentAsString())
+                .contains(",ACCEPTED,VND,100.00,100.00,");
+    }
+
+    @Test
     void originalRequestIsStillIdempotentAfterEditingAndOldReviewsAreStale() throws Exception {
         var request = new SubmitRequest(fund, BigDecimal.TEN);
         UUID id = service.submit(request, "offer", owner).subscription().id();
@@ -193,7 +219,7 @@ class SubscriptionWorkflowTest {
         String csv = api.get(manager, path).andExpect(status().isOk())
                 .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.startsWith("attachment")))
                 .andReturn().getResponse().getContentAsString();
-        assertThat(csv).startsWith("Investor,Status,Requested,Accepted,Sent,Reason\r\n").doesNotContain("SUBMITTED");
+        assertThat(csv).startsWith("Investor,Status,Currency,Requested,Accepted,Sent,Reason\r\n").doesNotContain("SUBMITTED");
         for (String prefix : List.of("=", "+", "-", "@", "\t", "\r")) {
             assertThat(csv).contains("\"'" + prefix + "a,\"\"b\"\"\"");
         }

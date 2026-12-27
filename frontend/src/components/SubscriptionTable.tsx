@@ -72,7 +72,7 @@ export function SubscriptionTable({ rows, empty, showFund, selection, children }
                   <tr key={s.id}>
                     {selection && (
                       <td className="tick">{s.status === next.status && (
-                        <input type="checkbox" aria-label={`Select ${s.investorName}, ${money(s.requestedAmount)}`}
+                        <input type="checkbox" aria-label={`Select ${s.investorName}, ${money(s.requestedAmount, s.currency)}`}
                           checked={selection.ids.includes(s.id)} onChange={() => toggle(s.id)}
                           disabled={!selection.ids.includes(s.id) && selection.ids.length >= selection.max} />
                       )}</td>
@@ -82,8 +82,8 @@ export function SubscriptionTable({ rows, empty, showFund, selection, children }
                       {showFund && !isInvestor && <span className="under">{s.fundName}</span>}
                     </td>
                     <td><Status value={s.status} /></td>
-                    <td className="right num">{money(s.requestedAmount)}</td>
-                    <td className="right num wide-only">{s.acceptedAmount === null ? <span className="muted">–</span> : money(s.acceptedAmount)}</td>
+                    <td className="right num">{money(s.requestedAmount, s.currency)}</td>
+                    <td className="right num wide-only">{s.acceptedAmount === null ? <span className="muted">–</span> : money(s.acceptedAmount, s.currency)}</td>
                     <td className="num muted wide-only">{when(s.createdAt)}</td>
                     <td className="right">{s.status === next.status && <Link className="button" to={`/subscriptions/${s.id}`}>{next.label}</Link>}</td>
                   </tr>

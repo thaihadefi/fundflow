@@ -224,7 +224,7 @@ details p { max-width: 65ch; padding: 0 var(--s4) var(--s3) var(--s6); }
 }
 .input > .icon { margin-left: 10px; color: var(--muted); }
 .input .before { padding-left: 10px; color: var(--muted); }
-.input .before + input { padding-left: 3px; }
+.input .before + input { padding-left: 8px; }
 .input .after { padding-right: 10px; color: var(--muted); white-space: nowrap; }
 .input .icon-button:focus-visible { outline-offset: -3px; }
 .field-note { font-size: var(--text-sm); color: var(--muted); }

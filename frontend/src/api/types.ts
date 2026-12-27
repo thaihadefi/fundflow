@@ -1,4 +1,6 @@
 // Mirrors the back-end DTOs.
+export const currencies = ['USD', 'EUR', 'GBP', 'SGD', 'VND'] as const;
+export type Currency = typeof currencies[number];
 export type Role = 'INVESTOR' | 'COMPLIANCE' | 'FUND_MANAGER';
 export type FundStatus = 'DRAFT' | 'OPEN' | 'CLOSED';
 export type InvestorType = 'INDIVIDUAL' | 'INSTITUTION';
@@ -9,6 +11,7 @@ export type SubscriptionStatus =
 export interface User { id: string; email: string; role: Role }
 
 export interface Fund {
+  currency: Currency;
   id: string;
   name: string;
   hardCap: number;
@@ -50,6 +53,7 @@ export interface Investor extends InvestorSummary {
 }
 
 export interface Subscription {
+  currency: Currency;
   id: string;
   fundId: string;
   fundName: string;

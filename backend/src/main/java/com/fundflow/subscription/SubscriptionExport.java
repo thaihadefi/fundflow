@@ -20,9 +20,10 @@ class SubscriptionExport {
     @Transactional(readOnly = true)
     public String csv(UUID id, CurrentUser manager) {
         funds.requireOwned(id, manager);
-        StringBuilder csv = new StringBuilder("Investor,Status,Requested,Accepted,Sent,Reason\r\n");
+        StringBuilder csv = new StringBuilder("Investor,Status,Currency,Requested,Accepted,Sent,Reason\r\n");
         for (var row : subscriptions.list(manager, id)) {
             csv.append(cell(row.investorName())).append(',').append(row.status()).append(',')
+                    .append(row.currency()).append(',')
                     .append(row.requestedAmount().toPlainString()).append(',')
                     .append(row.acceptedAmount() == null ? "" : row.acceptedAmount().toPlainString()).append(',')
                     .append(row.createdAt()).append(',').append(cell(row.reason())).append("\r\n");

@@ -24,7 +24,7 @@ public interface SubscriptionRepository extends JpaRepository<Subscription, UUID
     /** One query with joins, instead of loading a fund and an investor for every row. */
     String SELECT_RESPONSE = """
             SELECT new com.fundflow.subscription.dto.SubscriptionResponse(
-                s.id, s.fundId, f.name, s.investorId, i.legalName,
+                s.id, s.fundId, f.name, f.currency, s.investorId, i.legalName,
                 s.requestedAmount, s.acceptedAmount, s.status, s.reason, s.createdAt, s.version)
             FROM Subscription s
             JOIN Fund f ON f.id = s.fundId

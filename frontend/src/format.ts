@@ -1,11 +1,23 @@
-const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 2, minimumFractionDigits: 0 });
-const usdShort = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', notation: 'compact', maximumFractionDigits: 3 });
+import { currencies, type Currency } from './api/types';
+
+/** What to show in front of an input. */
+export const symbols: Record<Currency, string> = { USD: '$', EUR: '€', GBP: '£', SGD: 'SGD', VND: '₫' };
+
+/** One formatter per currency, made once because creating them is slow. */
+function formatters(options: (currency: Currency) => Intl.NumberFormatOptions) {
+  return Object.fromEntries(currencies.map((currency) =>
+    [currency, new Intl.NumberFormat('en-US', { style: 'currency', currency, minimumFractionDigits: 0, ...options(currency) })],
+  )) as Record<Currency, Intl.NumberFormat>;
+}
+
+const full = formatters((currency) => ({ maximumFractionDigits: currency === 'VND' ? 0 : 2 }));
+const compact = formatters(() => ({ notation: 'compact', maximumFractionDigits: 3 })); // also for VND: 1.25B is not 1B
 const countries = new Intl.DisplayNames('en', { type: 'region' });
 const dateTime = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
 
-export const money = (amount: number) => usd.format(amount);
+export const money = (amount: number, currency: Currency) => full[currency].format(amount);
 /** 80000000 -> $80M */
-export const shortMoney = (amount: number) => usdShort.format(amount);
+export const shortMoney = (amount: number, currency: Currency) => compact[currency].format(amount);
 /** The ISO country codes, the same list the server accepts. */
 const COUNTRY_CODES = (
   'AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ ' +

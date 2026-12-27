@@ -1,5 +1,6 @@
 package com.fundflow.support;
 
+import com.fundflow.common.Currency;
 import com.fundflow.fund.FundService;
 import com.fundflow.fund.dto.CreateFundRequest;
 import com.fundflow.investor.ChecklistItem;
@@ -77,7 +78,7 @@ public class TestData {
     }
 
     public UUID openFund(CurrentUser manager, String hardCap) {
-        UUID id = funds.create(new CreateFundRequest("Test Fund", new BigDecimal(hardCap), BigDecimal.ONE), manager).id();
+        UUID id = funds.create(new CreateFundRequest("Test Fund", Currency.USD, new BigDecimal(hardCap), BigDecimal.ONE), manager).id();
         funds.open(id, manager);
         return id;
     }

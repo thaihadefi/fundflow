@@ -38,7 +38,7 @@ export function prepareFund({ hardCap, count, amount }) {
   const compliance = login('compliance@demo.example');
   const investor = login('an@demo.example');
 
-  const fund = must(send(manager, '/funds', { name: `Load test fund ${new Date().toISOString().slice(11, 19)}`, hardCap, minTicket: 1 }));
+  const fund = must(send(manager, '/funds', { name: `Load test fund ${new Date().toISOString().slice(11, 19)}`, hardCap, currency: 'USD', minTicket: 1 }));
   must(send(manager, `/funds/${fund.id}/open`));
   const subscriptions = [];
   for (let i = 0; i < count; i++) {
