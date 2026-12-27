@@ -145,11 +145,14 @@ export function SelectField({ label, note, children, ...select }: { label: strin
   );
 }
 
+/** The server takes at most 13 digits before the decimal point. */
+const MAX_AMOUNT = 9_999_999_999_999;
+
 /** Repeats the amount in short form, because it is easy to miss a zero in 80000000. */
 export function MoneyField(props: { currency: Currency; label: string; value: string; onChange: (value: string) => void; note?: ReactNode; max?: number; min?: number }) {
   const step = props.currency === 'VND' ? 1 : 0.01;
   return (
-    <Field label={props.label} note={props.note} type="number" inputMode="decimal" step={step} min={props.min ?? step} max={props.max}
+    <Field label={props.label} note={props.note} type="number" inputMode={step === 1 ? 'numeric' : 'decimal'} step={step} min={props.min ?? step} max={props.max ?? MAX_AMOUNT}
       required value={props.value} onChange={(e) => props.onChange(e.target.value)}
       before={<span className="before">{symbols[props.currency]}</span>}
       after={Number(props.value) >= 1000 && <span className="after">{shortMoney(Number(props.value), props.currency)}</span>} />
