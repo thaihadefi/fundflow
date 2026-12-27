@@ -1,4 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react';
+import { Link } from 'react-router';
 import { ApiError, put, upload } from '../api/client';
 import { useAction, useGet } from '../api/hooks';
 import type { Activity, FormField, Investor, InvestorType, KycDocument } from '../api/types';
@@ -23,9 +24,9 @@ export function ProfilePage() {
   return (
     <>
       <PageHeader title="My profile" status={p?.kycStatus} />
-      {(!p || p.kycStatus === 'DRAFT') && <p className="notice">Fill in your profile once. After Compliance approves it, you can use it for every fund.</p>}
+      {(!p || p.kycStatus === 'DRAFT') && <p className="notice">Fill in your profile once. After Compliance approves it, you can use it for every fund. <Link to="/help#documents">Which documents do I need?</Link></p>}
       {p?.kycStatus === 'PENDING' && <p className="notice">Compliance is reviewing your profile. You will get an email when there is an answer.</p>}
-      {p?.kycStatus === 'CHANGES_REQUESTED' && <p className="notice waiting">Compliance left comments below. Fix those points and send the profile again.</p>}
+      {p?.kycStatus === 'CHANGES_REQUESTED' && <p className="notice waiting">Compliance left comments below. Fix those points and send the profile again. Compliance can already see what you save here, but decides only after you send it.</p>}
       {p?.kycStatus === 'REJECTED' && <p className="error">Rejected: {p.rejectReason}</p>}
       <div className="split">
         <div className="stack">{canEdit ? <ProfileForm profile={p} onSaved={reload} /> : <ProfileAnswers profile={p} />}</div>
@@ -44,6 +45,7 @@ function ProfileForm({ profile: opened, onSaved }: { profile?: Investor; onSaved
   const [investorType, setInvestorType] = useState<InvestorType>(profile?.investorType ?? 'INDIVIDUAL');
   const [details, setDetails] = useState(profile?.details ?? {});
   const [draftSaved, setDraftSaved] = useState(false);
+  const edits = useRef(0); // so that typing while a draft is being saved does not end in "Draft saved"
   // The questions and documents come from the server, so a new investor type needs no change here.
   const questions = useGet<FormField[]>(`/investors/form?type=${investorType}`);
   const documentTypes = useGet<Pick<KycDocument, 'type' | 'label'>[]>(`/investors/documents?type=${investorType}`);
@@ -61,8 +63,9 @@ function ProfileForm({ profile: opened, onSaved }: { profile?: Investor; onSaved
 
   const saveDraft = () => run(async () => {
     setDraftSaved(false);
+    const before = edits.current;
     await save('/investors/me/draft');
-    setDraftSaved(true);
+    setDraftSaved(edits.current === before);
     onSaved();
   });
 
@@ -94,7 +97,7 @@ function ProfileForm({ profile: opened, onSaved }: { profile?: Investor; onSaved
   const loading = !questions.data || !documentTypes.data;
 
   return (
-    <form className="stack" onSubmit={submit} onInput={() => setDraftSaved(false)}>
+    <form className="stack" onSubmit={submit} onInput={() => { edits.current++; setDraftSaved(false); }}>
       <section className="card">
         <h2>Answers</h2>
         <div className="card-body">

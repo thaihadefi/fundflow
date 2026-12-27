@@ -158,12 +158,23 @@ public class SubscriptionService {
         if (subscription.getStatus() != ownStep) {
             throw invalidStatus(subscription, next);
         }
+        if (next == SubscriptionStatus.CHANGES_REQUESTED) {
+            requireFundOpen(subscription);
+        }
         changeStatus(subscription, next, null, reason);
         if (next == SubscriptionStatus.CHANGES_REQUESTED) {
             return finish(subscription, next.name(), reviewer, reason, "Your subscription needs changes", reason);
         }
         return finish(subscription, "REJECTED", reviewer, reason,
                 "Your subscription was rejected", "Reason: " + reason);
+    }
+
+    /**
+     * A closed fund takes no changed offers, so nobody should be asked to change one. We may miss a
+     * close at the same moment. That is harmless: resubmit checks again, and the investor can withdraw.
+     */
+    private void requireFundOpen(Subscription subscription) {
+        FundService.requireOpen(fundService.require(subscription.getFundId()));
     }
 
     /** Goes back to the first step, because Compliance approved a different amount. */
@@ -184,6 +195,7 @@ public class SubscriptionService {
         if (subscription.getStatus() != SubscriptionStatus.CHANGES_REQUESTED) {
             throw new BusinessException(ErrorCode.INVALID_STATUS, "No changes are pending");
         }
+        requireFundOpen(subscription);
         if (subscriptions.remind(id, subscription.getVersion()) == 0) {
             throw new BusinessException(ErrorCode.INVALID_STATUS, "A reminder was already sent today");
         }
