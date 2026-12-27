@@ -234,3 +234,7 @@ All settings and their defaults are in [.env.example](.env.example).
 **Real email.** Without it, every message stays in the local inbox at http://localhost:8025. Set `GMAIL_USER` and `GMAIL_APP_PASSWORD` (an [app password](https://myaccount.google.com/apppasswords), not the account's own password) to send them on through Gmail as well. Messages to the `.example` demo accounts always stay local.
 
 </details>
+
+## License
+
+[MIT](LICENSE) © 2026 FundFlow Team
