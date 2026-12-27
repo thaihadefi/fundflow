@@ -169,7 +169,10 @@ public class SubscriptionService {
                 "Your subscription was rejected", "Reason: " + reason);
     }
 
-    /** A closed fund takes no changed offers, so nobody should be asked to change one. */
+    /**
+     * A closed fund takes no changed offers, so nobody should be asked to change one. We may miss a
+     * close at the same moment. That is harmless: resubmit checks again, and the investor can withdraw.
+     */
     private void requireFundOpen(Subscription subscription) {
         FundService.requireOpen(fundService.require(subscription.getFundId()));
     }

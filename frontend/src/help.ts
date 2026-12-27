@@ -96,7 +96,7 @@ export const TOPICS: Topic[] = [
         question: 'Can I change the amount or withdraw?',
         answer: [
           'You can withdraw a request until there is a final decision.',
-          'You can change the amount when a reviewer asks for changes and the fund is still open. Otherwise, withdraw the request and send a new one.',
+          'You can change the amount when a reviewer asks for changes and the fund is still open. Otherwise, withdraw the request and, if the fund is open, send a new one.',
         ],
       },
       {
