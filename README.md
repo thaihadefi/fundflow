@@ -48,7 +48,7 @@ stateDiagram-v2
     Accepted --> Voided: mistake undone
 ```
 
-Not drawn: before it is accepted, an offer can also be rejected by a reviewer or withdrawn by the investor.
+Not drawn: a reviewer can also reject an offer that is waiting for their decision, and the investor can withdraw it until there is a final decision.
 
 <details>
 <summary>New words explained</summary>
@@ -216,7 +216,12 @@ docker compose up -d db mail
 
 ```bash
 (cd backend && ./mvnw test)      # needs Docker: runs on a real PostgreSQL
-k6 run k6/hard-cap-race.js       # needs the application running with the demo accounts
+```
+
+The two scripts below need [k6](https://grafana.com/docs/k6/latest/set-up/install-k6/) and the full application from [Try it](#try-it), because they send requests to both servers. Each run adds a fund to the demo data.
+
+```bash
+k6 run k6/hard-cap-race.js
 k6 run k6/hard-cap-load.js
 ```
 
