@@ -100,12 +100,12 @@ function Actions({ subscription: s, fund, busy, act }: ActionsProps) {
     );
   }
   if (s.status === 'CHANGES_REQUESTED') {
-    return <button type="button" className="button" disabled={busy} onClick={() => act('remind')}>Send reminder</button>;
+    return fundIsOpen && <button type="button" className="button" disabled={busy} onClick={() => act('remind')}>Send reminder</button>;
   }
   if (role === 'COMPLIANCE' && s.status === 'SUBMITTED') {
     return (
       <>
-        <RefuseButtons busy={busy} version={version} act={act} />
+        <RefuseButtons busy={busy} fundIsOpen={fundIsOpen} version={version} act={act} />
         <button type="button" className="button primary" disabled={busy} onClick={() => act('approve', { version })}>Approve</button>
       </>
     );
@@ -113,7 +113,7 @@ function Actions({ subscription: s, fund, busy, act }: ActionsProps) {
   if (role === 'FUND_MANAGER' && s.status === 'COMPLIANCE_APPROVED') {
     return (
       <>
-        <RefuseButtons busy={busy} version={version} act={act} />
+        <RefuseButtons busy={busy} fundIsOpen={fundIsOpen} version={version} act={act} />
         {fundIsOpen && <AmountButton label="Accept" busy={busy} amount={s.requestedAmount} max={s.requestedAmount} previewIn={fund}
           text={`${s.investorName} requested ${money(s.requestedAmount)}. You may accept less.`}
           onSubmit={(amount) => act('accept', { version, amount })} />}
@@ -129,13 +129,13 @@ function Actions({ subscription: s, fund, busy, act }: ActionsProps) {
   return null;
 }
 
-function RefuseButtons({ busy, version, act }: { busy: boolean; version: number; act: ActionsProps['act'] }) {
+function RefuseButtons({ busy, fundIsOpen, version, act }: { busy: boolean; fundIsOpen: boolean; version: number; act: ActionsProps['act'] }) {
   return (
     <>
       <ReasonButton label="Reject" title="Reject this request?" danger disabled={busy} onSubmit={(reason) => act('reject', { version, reason })}
         text="A rejection is final. If the investor can fix the problem, request changes instead." />
-      <ReasonButton label="Request changes" title="Request changes" disabled={busy} onSubmit={(reason) => act('request-changes', { version, reason })}
-        text="The investor receives your reason by email and can send the request again." />
+      {fundIsOpen && <ReasonButton label="Request changes" title="Request changes" disabled={busy} onSubmit={(reason) => act('request-changes', { version, reason })}
+        text="The investor receives your reason by email and can send the request again." />}
     </>
   );
 }

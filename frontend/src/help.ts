@@ -35,7 +35,7 @@ export const TOPICS: Topic[] = [
       {
         id: 'draft',
         question: 'Can I stop and finish my profile later?',
-        answer: ['Yes. Choose Save draft and come back when you are ready. Compliance cannot see a draft until you choose Send for review.'],
+        answer: ['Yes. Choose Save draft and come back when you are ready. Compliance cannot see a new profile until you choose Send for review.'],
       },
       {
         id: 'fix-profile',
@@ -43,6 +43,7 @@ export const TOPICS: Topic[] = [
         answer: [
           'Open My profile. Each comment is next to the answer or document it is about.',
           'Fix those points and choose Send for review. Compliance then reviews the profile again.',
+          'Compliance can already see the corrections that you save, but decides only after you send them.',
         ],
       },
       {
@@ -94,8 +95,8 @@ export const TOPICS: Topic[] = [
         id: 'change-amount',
         question: 'Can I change the amount or withdraw?',
         answer: [
-          'You can withdraw a request at any time before it is accepted.',
-          'You can change the amount when a reviewer asks for changes. Otherwise, withdraw the request and send a new one.',
+          'You can withdraw a request until there is a final decision.',
+          'You can change the amount when a reviewer asks for changes and the fund is still open. Otherwise, withdraw the request and send a new one.',
         ],
       },
       {
@@ -154,7 +155,7 @@ export const TOPICS: Topic[] = [
         question: 'Can I accept several requests at once?',
         answer: [
           'Yes. Open the fund, select up to 50 requests and choose Accept. Each is accepted for its full amount, oldest first.',
-          'A request that no longer fits is refused with a reason, and the others continue. To accept part of an amount, open that request.',
+          'A request that no longer fits is not accepted, and the others continue. It stays waiting, so you can still open it and accept a part.',
         ],
       },
       {
@@ -182,7 +183,7 @@ export const TOPICS: Topic[] = [
       {
         id: 'reminder',
         question: 'The investor does not answer. What can I do?',
-        answer: ['When changes were requested, choose Send reminder. The investor gets an email. You can send one every 24 hours.'],
+        answer: ['When changes were requested, choose Send reminder. The investor gets an email. Wait 24 hours before you send another. For a subscription, the fund must still be open.'],
       },
     ],
   },
@@ -217,7 +218,7 @@ export const TOPICS: Topic[] = [
         question: 'I forgot my password',
         answer: [
           'On the login page, choose Forgot password. We send a 6-digit code that works for 10 minutes. Setting the new password logs you out everywhere else.',
-          'No code? Check your spam folder and the spelling of your email. You can ask for another code after one minute. After 5 wrong codes, wait an hour.',
+          'No code? Check your spam folder and the spelling of your email. You can ask for another code after one minute. After 5 wrong codes, wait up to an hour.',
         ],
       },
       {

@@ -43,14 +43,14 @@ Needs JDK 25 and Node 24 or newer.
 
 ```bash
 docker compose up -d db mail
-cd backend && ./mvnw spring-boot:run -Dspring-boot.run.profiles=demo
-cd frontend && npm install && npm run dev     # http://localhost:5173
+(cd backend && APP_URL=http://localhost:5173 ./mvnw spring-boot:run -Dspring-boot.run.profiles=demo)
+(cd frontend && npm install && npm run dev)   # in a second terminal: http://localhost:5173
 ```
 
 ## Test
 
 ```bash
-cd backend && ./mvnw test        # needs Docker: runs on a real PostgreSQL
+(cd backend && ./mvnw test)      # needs Docker: runs on a real PostgreSQL
 k6 run k6/hard-cap-race.js       # two 80M acceptances at once in a 100M fund
 k6 run k6/hard-cap-load.js       # 200 acceptances for 100 places
 ```
@@ -61,7 +61,7 @@ GitHub Actions runs all of these for every pull request, the k6 scripts against 
 
 ## Structure
 
-One Spring Boot application, one PostgreSQL database, packages by feature. Each feature has a controller (HTTP), a service (rules and transactions) and a repository (SQL). Features call each other through their services; the one exception is `notification`, which looks up the e-mail address in the accounts table itself.
+One Spring Boot application, one PostgreSQL database, packages by feature. A feature has a controller (HTTP) if it can be called from outside, a service (rules and transactions) and a repository (SQL). Features change each other's data only through services. Two of them read another feature's tables directly: `subscription` joins the fund and investor names for its lists, and `notification` looks up the e-mail address.
 
 | Package | Responsibility |
 |---|---|

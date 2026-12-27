@@ -28,6 +28,19 @@ export function App() {
     });
   }, []);
 
+  // All tabs of a browser share one login. When it changes in one tab, the others reload, so that no tab
+  // shows one user while its requests are sent as another.
+  const userId = user === null ? null : user?.id;
+  useEffect(() => {
+    if (userId === undefined) return;
+    const tabs = new BroadcastChannel('user');
+    tabs.onmessage = (event) => {
+      if (event.data !== userId) location.reload();
+    };
+    tabs.postMessage(userId);
+    return () => tabs.close();
+  }, [userId]);
+
   if (error) return <main><ErrorMessage error={error} onRetry={() => location.reload()} /></main>;
   if (user === undefined) return <main><div className="skeleton" role="status" aria-label="Loading" /></main>;
   if (user === null) {

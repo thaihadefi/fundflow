@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { useLocation } from 'react-router';
 import type { Role } from '../api/types';
 import { Empty, PageHeader, SearchBox, Status } from '../components/ui';
+import { words } from '../format';
 import { PROFILE_STATUSES, SUBSCRIPTION_STATUSES, TOPICS, type Question } from '../help';
 
 /** Questions and answers for one role. It also works before login, where the reader is a future investor. */
@@ -12,7 +13,10 @@ export function HelpPage({ role }: { role: Role }) {
   // A link such as /help#documents opens that question. `key` changes on every click, also on the same link.
   useEffect(() => {
     const target = document.getElementById(hash.slice(1));
-    if (target instanceof HTMLDetailsElement) target.open = true;
+    if (target instanceof HTMLDetailsElement) {
+      target.open = true;
+      target.querySelector('summary')?.focus(); // a keyboard continues from here
+    }
     target?.scrollIntoView();
   }, [hash, key]);
 
@@ -22,6 +26,12 @@ export function HelpPage({ role }: { role: Role }) {
     .filter((topic) => !topic.roles || topic.roles.includes(role))
     .map((topic) => ({ ...topic, questions: topic.questions.filter(matches) }))
     .filter((topic) => topic.questions.length > 0);
+  const statusLists = [
+    { title: 'Subscription', meanings: Object.entries(SUBSCRIPTION_STATUSES) },
+    { title: 'Investor profile', meanings: Object.entries(PROFILE_STATUSES) },
+  ]
+    .map((list) => ({ ...list, meanings: list.meanings.filter((entry) => `${words(entry[0])} ${entry[1]}`.toLowerCase().includes(text)) }))
+    .filter((list) => list.meanings.length > 0);
 
   return (
     <>
@@ -47,27 +57,22 @@ export function HelpPage({ role }: { role: Role }) {
               ))}
             </section>
           ))}
-          {topics.length === 0 && <div className="card"><Empty>No answer matches your search. Try a shorter word.</Empty></div>}
-          {text === '' && (
+          {topics.length + statusLists.length === 0 && <div className="card"><Empty>No answer matches your search. Try a shorter word.</Empty></div>}
+          {statusLists.length > 0 && (
             <section id="statuses" className="card">
               <h2>What each status means</h2>
-              <StatusList title="Subscription" meanings={SUBSCRIPTION_STATUSES} />
-              <StatusList title="Investor profile" meanings={PROFILE_STATUSES} />
+              {statusLists.map(({ title, meanings }) => (
+                <Fragment key={title}>
+                  <h3 className="card-head">{title}</h3>
+                  <dl className="rows">
+                    {meanings.map(([status, meaning]) => <div key={status}><dt><Status value={status} /></dt><dd>{meaning}</dd></div>)}
+                  </dl>
+                </Fragment>
+              ))}
             </section>
           )}
         </div>
       </div>
-    </>
-  );
-}
-
-function StatusList({ title, meanings }: { title: string; meanings: Record<string, string> }) {
-  return (
-    <>
-      <h3 className="card-head">{title}</h3>
-      <dl className="rows">
-        {Object.entries(meanings).map(([status, meaning]) => <div key={status}><dt><Status value={status} /></dt><dd>{meaning}</dd></div>)}
-      </dl>
     </>
   );
 }

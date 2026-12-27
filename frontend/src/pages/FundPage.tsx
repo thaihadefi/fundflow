@@ -116,7 +116,7 @@ function BatchAccept({ fund, rows, onClose }: { fund: Fund; rows: Subscription[]
     <ModalButton label={title} className="button primary" busy={busy} onClose={onClose}>
       {(close) => (
         <div className="modal-body">
-          {!results && <p>Each is accepted for its full amount, oldest first. One that no longer fits under the hard cap is refused, and the others continue.</p>}
+          {!results && <p>Each is accepted for its full amount, oldest first. One that no longer fits under the hard cap stays waiting, and the others continue.</p>}
           <ul className="results">
             {oldestFirst.map((s) => {
               const result = results?.find((r) => r.id === s.id);
@@ -127,7 +127,7 @@ function BatchAccept({ fund, rows, onClose }: { fund: Fund; rows: Subscription[]
                     {s.investorName} <span className="muted num">{money(s.requestedAmount)}</span>
                     {refused && <span className="field-error small block">{result.message}</span>}
                   </span>
-                  {result && <span className={`tag ${refused ? 'bad' : 'good'}`}>{refused ? 'Refused' : 'Accepted'}</span>}
+                  {result && <span className={`tag ${refused ? 'bad' : 'good'}`}>{refused ? 'Not accepted' : 'Accepted'}</span>}
                 </li>
               );
             })}

@@ -58,7 +58,7 @@ export function Status({ value }: { value: string }) {
 }
 
 export function Empty({ children }: { children: ReactNode }) {
-  return <p className="empty">{children}</p>;
+  return <p className="empty" role="status">{children}</p>;
 }
 
 /**

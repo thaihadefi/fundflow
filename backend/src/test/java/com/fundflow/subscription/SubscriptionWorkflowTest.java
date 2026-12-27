@@ -124,6 +124,22 @@ class SubscriptionWorkflowTest {
         api.post(owner, path + "cancel", "").andExpect(jsonPath("$.data.status").value("CANCELLED"));
     }
 
+    @Test
+    void nobodyIsAskedToChangeAnOfferToAClosedFund() throws Exception {
+        UUID waiting = data.submitted(owner, fund, "40");
+        UUID toBeChanged = data.submitted(owner, fund, "30");
+        service.requestChanges(toBeChanged, "Edit", 0, compliance);
+        api.post(manager, "/funds/" + fund + "/close", "").andExpect(status().isOk());
+        int emails = data.count("outbox_message");
+
+        api.post(compliance, ROOT + "/" + waiting + "/request-changes", REVIEW.formatted(0))
+                .andExpect(jsonPath("$.code").value("FUND_NOT_OPEN"));
+        api.post(compliance, ROOT + "/" + toBeChanged + "/remind", "").andExpect(jsonPath("$.code").value("FUND_NOT_OPEN"));
+
+        assertThat(data.count("outbox_message")).isEqualTo(emails);
+        api.post(compliance, ROOT + "/" + waiting + "/reject", REVIEW.formatted(0)).andExpect(status().isOk());
+    }
+
     private String batch(UUID... ids) {
         return Stream.of(ids).map(id -> "{\"id\":\"" + id + "\",\"version\":1}")
                 .collect(Collectors.joining(",", "{\"items\":[", "]}"));
