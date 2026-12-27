@@ -7,10 +7,13 @@ import { PROFILE_STATUSES, SUBSCRIPTION_STATUSES, TOPICS, type Question } from '
 
 /** Questions and answers for one role. It also works before login, where the reader is a future investor. */
 export function HelpPage({ role }: { role: Role }) {
-  const [search, setSearch] = useState('');
   const { hash, key } = useLocation();
+  const visit = key + hash; // the key changes with every <Link>, the hash also with a plain link or a typed address
+  // A search belongs to the visit in which it was typed. Following a link ends it, so it cannot hide the target.
+  const [typed, setTyped] = useState({ visit, text: '' });
+  const search = typed.visit === visit ? typed.text : '';
 
-  // A link such as /help#documents opens that question. `key` changes on every click, also on the same link.
+  // A link such as /help#documents opens that question.
   useEffect(() => {
     const target = document.getElementById(hash.slice(1));
     if (target instanceof HTMLDetailsElement) {
@@ -18,7 +21,7 @@ export function HelpPage({ role }: { role: Role }) {
       target.querySelector('summary')?.focus(); // a keyboard continues from here
     }
     target?.scrollIntoView();
-  }, [hash, key]);
+  }, [hash, visit]);
 
   const text = search.trim().toLowerCase();
   const matches = ({ question, answer }: Question) => [question, ...answer].join(' ').toLowerCase().includes(text);
@@ -36,7 +39,7 @@ export function HelpPage({ role }: { role: Role }) {
   return (
     <>
       <PageHeader title="How can we help?" />
-      <div className="toolbar"><SearchBox label="Search help" value={search} onChange={setSearch} /></div>
+      <div className="toolbar"><SearchBox label="Search help" value={search} onChange={(text) => setTyped({ visit, text })} /></div>
       <div className="help">
         {/* Plain links to parts of this page, so they can be copied and shared. */}
         {text === '' && (
