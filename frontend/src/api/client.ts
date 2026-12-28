@@ -16,6 +16,9 @@ async function request<T>(method: string, path: string, body?: BodyInit, headers
   // nginx refuses a very large file itself, before it reaches the application.
   if (response.status === 413) throw new ApiError(413, 'INVALID_REQUEST', 'The file is too large.');
   const reply = await response.json().catch(() => null);
+  if (response.status === 429 && !reply) {
+    throw new ApiError(429, 'TOO_MANY_ATTEMPTS', 'Too many attempts. Wait a minute and try again.');
+  }
   if (!response.ok) {
     throw new ApiError(response.status, reply?.code ?? 'UNKNOWN', reply?.msg ?? 'The server is not responding properly.');
   }

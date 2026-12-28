@@ -25,16 +25,19 @@ public class PasswordService {
     private final PasswordEncoder encoder;
     private final NotificationService mail;
     private final FindByIndexNameSessionRepository<?> sessions;
+    private final LoginAttempts attempts;
     private final String dummyHash;
 
     PasswordService(AppUserRepository users, PasswordResetRepository resets, AuthService auth,
-            PasswordEncoder encoder, NotificationService mail, FindByIndexNameSessionRepository<?> sessions) {
+            PasswordEncoder encoder, NotificationService mail, FindByIndexNameSessionRepository<?> sessions,
+            LoginAttempts attempts) {
         this.users = users;
         this.resets = resets;
         this.auth = auth;
         this.encoder = encoder;
         this.mail = mail;
         this.sessions = sessions;
+        this.attempts = attempts;
         dummyHash = encoder.encode("unused");
     }
 
@@ -86,6 +89,7 @@ public class PasswordService {
         // 3. Set the password and log the account out everywhere.
         user.setPasswordHash(auth.hashPassword(password));
         reset.removeCode();
+        attempts.clearEmail(user.getEmail());
         endSessions(user, null);
         return true;
     }

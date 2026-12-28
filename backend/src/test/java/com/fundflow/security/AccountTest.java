@@ -73,6 +73,27 @@ class AccountTest {
     }
 
     @Test
+    void onlyTheCorrectResetCodeUnlocksTheAccountAtEveryAddress() throws Exception {
+        for (int i = 0; i < 10; i++) {
+            login("wrong", 401);
+        }
+        login("old password", 429);
+        db.sql("""
+                INSERT INTO login_attempts VALUES ('192.0.2.2', ?, 10, now() + interval '15 minutes')
+                """).param(EMAIL).update();
+
+        forgot(EMAIL);
+        String code = code();
+        refused(code.equals("000000") ? "111111" : "000000");
+        login("old password", 429);
+        assertThat(db.sql("SELECT count(*) FROM login_attempts").query(Integer.class).single()).isEqualTo(2);
+
+        reset(code).andExpect(status().isOk());
+        assertThat(db.sql("SELECT count(*) FROM login_attempts").query(Integer.class).single()).isZero();
+        login("new password", 200);
+    }
+
+    @Test
     void resettingOnceEndsTheOldSession() throws Exception {
         Cookie old = login("old password", 200);
         forgot(EMAIL);

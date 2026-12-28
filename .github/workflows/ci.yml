@@ -61,6 +61,11 @@ jobs:
         run: docker run --rm --network host -v "$PWD/k6:/k6:ro" grafana/k6 run /k6/hard-cap-race.js
       - name: 200 acceptances for 100 places
         run: docker run --rm --network host -v "$PWD/k6:/k6:ro" grafana/k6 run /k6/hard-cap-load.js
+      - name: Repeat the load test with one server
+        run: |
+          docker kill "$(docker compose ps -q app | head -n 1)"
+          sleep 7  # Requests can fail for a few seconds while nginx refreshes the app addresses.
+          docker run --rm --network host -v "$PWD/k6:/k6:ro" grafana/k6 run /k6/hard-cap-load.js
       - name: Show the logs
         if: failure()
         run: docker compose logs --tail 200

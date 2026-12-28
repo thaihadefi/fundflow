@@ -10,6 +10,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.security.config.annotation.authentication.builders.AuthenticationManagerBuilder;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.CsrfConfigurer;
@@ -33,9 +34,13 @@ public class SecurityConfig {
     }
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http, GoogleLogin google) throws Exception {
+    SecurityFilterChain securityFilterChain(HttpSecurity http, GoogleLogin google, AuthService users,
+            PasswordEncoder encoder, LoginAttempts attempts) throws Exception {
+        // Do not retry failed logins through the default provider, which has no attempt limit.
+        http.getSharedObject(AuthenticationManagerBuilder.class).parentAuthenticationManager(null);
         google.configure(http);
         return http
+                .authenticationProvider(new PasswordLoginProvider(users, encoder, attempts))
                 .authorizeHttpRequests(auth -> auth
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/register",
@@ -52,8 +57,13 @@ public class SecurityConfig {
                         .usernameParameter("email")
                         .successHandler((request, response, authentication) -> write(response, 200,
                                 ApiResponse.ok(UserResponse.from((CurrentUser) authentication.getPrincipal()))))
-                        .failureHandler((request, response, e) ->
-                                writeError(response, ErrorCode.UNAUTHENTICATED, "Wrong email or password"))
+                        .failureHandler((request, response, e) -> {
+                            if (e instanceof PasswordLoginProvider.TooManyAttempts) {
+                                writeError(response, ErrorCode.TOO_MANY_ATTEMPTS, e.getMessage());
+                            } else {
+                                writeError(response, ErrorCode.UNAUTHENTICATED, "Wrong email or password");
+                            }
+                        })
                         .permitAll())
                 .logout(logout -> logout
                         .logoutUrl("/api/v1/auth/logout")
