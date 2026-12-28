@@ -43,7 +43,7 @@ public class TestData {
     }
 
     public void clear() {
-        db.sql("TRUNCATE password_reset, app_user CASCADE").update();
+        db.sql("TRUNCATE login_attempts, password_reset, app_user CASCADE").update();
     }
 
     public CurrentUser user(Role role) {

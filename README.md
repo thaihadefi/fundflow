@@ -153,7 +153,7 @@ flowchart LR
     S2 --> M
 ```
 
-Both servers run the same program and keep nothing important in their own memory, not even who is logged in. If one stops, the other carries on.
+Both servers run the same program and keep nothing important in their own memory, not even who is logged in. If one stops, the other carries on. During the first few seconds a request can still fail, and then clicking again is safe.
 
 Inside, a request always takes the same path:
 
@@ -179,6 +179,7 @@ The code is grouped by what it is about:
 | The internet fails and the user clicks again | An idempotency key: a unique number for each attempt | The server recognises the repeat and keeps one offer, not two |
 | A reviewer approves something that has just changed | Every decision names the version that was read | An old version is refused, and the reviewer looks again |
 | A server freezes in the middle of an acceptance | The database ends a transaction that stays silent for 45 seconds | Otherwise the frozen server keeps the fund's row locked, and nobody can accept anything for that fund |
+| Someone tries many passwords | After 10 wrong passwords in 15 minutes, that address must wait before it can try that account again. nginx also slows down floods of login requests | The count is one conditional statement in PostgreSQL, like the hard cap, so guessing on both servers at once does not help. Nobody can lock an account for people at other addresses |
 | The mail server is down | Outbox: the email is saved together with the change and sent afterwards | No email about a change that did not happen. If sending fails, it is tried again for about 4 minutes |
 | Someone asks "where did this number come from?" | A ledger that the database refuses to edit | A mistake is corrected by a new line, so the history stays complete |
 | People and companies need different checks | **Strategy** pattern: [`KycPolicy`](backend/src/main/java/com/fundflow/investor/KycPolicy.java) | A new type of investor is a new class, and the review process stays the same |
@@ -192,7 +193,8 @@ The code is grouped by what it is about:
 - It records decisions about money, but does not move money.
 - It runs on one computer with Docker. It has not been deployed to a public server.
 - PostgreSQL is a single copy: if it stops, the application stops.
-- Before a public deployment it would still need a limit on login attempts and encryption of the KYC documents.
+- Before a public deployment it would still need HTTPS and encryption of the KYC documents.
+- The login limit counts per internet address, so an attacker with many addresses gets more attempts.
 - Compliance staff confirm the sanctions check by hand. No outside service is asked.
 - An email can arrive twice if a server stops right after sending it, and is given up if the mail server stays down for more than about 4 minutes.
 
