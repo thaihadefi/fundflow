@@ -197,6 +197,9 @@ The code is grouped by what it is about:
 - The login limit counts per internet address, so an attacker with many addresses gets more attempts.
 - Compliance staff confirm the sanctions check by hand. No outside service is asked.
 - An email can arrive twice if a server stops right after sending it, and is given up if the mail server stays down for more than about 2 hours. A password reset email is given up sooner, because its code works for only 10 minutes.
+- The key that recognises a repeated offer is kept only while the Funds page is open. If the answer is lost and the investor leaves or reloads the page before sending again, a second offer can appear. It takes no room in the fund, and the investor can withdraw it.
+- The ledger is protected against changes by mistake. Someone with full control of the database could still switch that protection off.
+- A password reset code is stored only as a hash, but its email holds the readable code while it waits to be sent. The code is removed once the email is sent or given up.
 
 </details>
 
