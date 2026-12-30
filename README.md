@@ -180,7 +180,7 @@ The code is grouped by what it is about:
 | A reviewer approves something that has just changed | Every decision names the version that was read | An old version is refused, and the reviewer looks again |
 | A server freezes in the middle of an acceptance | The database ends a transaction that stays silent for 45 seconds | Otherwise the frozen server keeps the fund's row locked, and nobody can accept anything for that fund |
 | Someone tries many passwords | After 10 wrong passwords in 15 minutes, that address must wait before it can try that account again. nginx also slows down floods of login requests | The count is one conditional statement in PostgreSQL, like the hard cap, so guessing on both servers at once does not help. Nobody can lock an account for people at other addresses |
-| The mail server is down | Outbox: the email is saved together with the change and sent afterwards | No email about a change that did not happen. If sending fails, it is tried again for about 4 minutes |
+| The mail server is down | Outbox: the email is saved together with the change and sent afterwards | No email about a change that did not happen. If sending fails, it is tried again for about 2 hours |
 | Someone asks "where did this number come from?" | A ledger that the database refuses to edit | A mistake is corrected by a new line, so the history stays complete |
 | People and companies need different checks | **Strategy** pattern: [`KycPolicy`](backend/src/main/java/com/fundflow/investor/KycPolicy.java) | A new type of investor is a new class, and the review process stays the same |
 | One change needs a history line and an email | **Observer** pattern: [`WorkflowEvent`](backend/src/main/java/com/fundflow/common/WorkflowEvent.java) | The business code announces what happened and does not know who listens |
@@ -196,7 +196,7 @@ The code is grouped by what it is about:
 - Before a public deployment it would still need HTTPS and encryption of the KYC documents.
 - The login limit counts per internet address, so an attacker with many addresses gets more attempts.
 - Compliance staff confirm the sanctions check by hand. No outside service is asked.
-- An email can arrive twice if a server stops right after sending it, and is given up if the mail server stays down for more than about 4 minutes.
+- An email can arrive twice if a server stops right after sending it, and is given up if the mail server stays down for more than about 2 hours. A password reset email is given up sooner, because its code works for only 10 minutes.
 
 </details>
 

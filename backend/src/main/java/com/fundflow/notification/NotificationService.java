@@ -77,6 +77,10 @@ public class NotificationService {
             return false;
         }
         OutboxMessage message = next.get();
+        if (message.resetExpiredAt(Instant.now())) {
+            message.markFailed();
+            return true;
+        }
         AppUser recipient = users.findById(message.getRecipientId()).orElseThrow();
         MimeMessagePreparator mail = mime -> {
             MimeMessageHelper helper = new MimeMessageHelper(mime, true, "UTF-8"); // true: text and HTML versions

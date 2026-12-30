@@ -22,7 +22,9 @@ public class OutboxMessage {
     }
 
     static final String PASSWORD_RESET = "FundFlow password reset";
-    private static final int MAX_ATTEMPTS = 8;
+    private static final int MAX_ATTEMPTS = 13;
+    // Matches PasswordReset.CODE_LIFETIME.
+    private static final Duration RESET_CODE_LIFETIME = Duration.ofMinutes(10);
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -63,12 +65,21 @@ public class OutboxMessage {
     /** Waits 2, 4, 8... seconds between attempts, then gives up so one bad message is not retried forever. */
     void markAttemptFailed() {
         attempts++;
-        if (attempts >= MAX_ATTEMPTS) {
-            status = Status.FAILED;
-            clearResetCode();
+        Instant retryAt = Instant.now().plusSeconds(1L << attempts);
+        if (attempts >= MAX_ATTEMPTS || resetExpiredAt(retryAt)) {
+            markFailed();
         } else {
-            nextAttemptAt = Instant.now().plus(Duration.ofSeconds(1L << attempts));
+            nextAttemptAt = retryAt;
         }
+    }
+
+    boolean resetExpiredAt(Instant time) {
+        return PASSWORD_RESET.equals(subject) && !time.isBefore(createdAt.plus(RESET_CODE_LIFETIME));
+    }
+
+    void markFailed() {
+        status = Status.FAILED;
+        clearResetCode();
     }
 
     // Only pending mail needs the clear text for delivery.
