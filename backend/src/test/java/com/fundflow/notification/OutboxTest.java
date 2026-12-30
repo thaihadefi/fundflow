@@ -88,11 +88,78 @@ class OutboxTest {
         subscriptions.accept(ready("100"), new BigDecimal("80"), 1, manager);
         assertThat(notifications.sendNext()).isTrue();
         assertThat(notifications.sendNext()).isFalse(); // waiting for its next attempt
-        for (int attempt = 2; attempt <= 8; attempt++) {
+        for (int attempt = 2; attempt <= 13; attempt++) {
             db.sql("UPDATE outbox_message SET next_attempt_at = now() - interval '1 minute'").update();
             assertThat(notifications.sendNext()).isTrue();
+            if (attempt == 12) {
+                assertThat(outbox.findAll()).extracting(OutboxMessage::getStatus).containsExactly(Status.PENDING);
+            }
         }
         assertThat(outbox.findAll()).extracting(OutboxMessage::getStatus).containsExactly(Status.FAILED);
+    }
+
+    @Test
+    void longestDueMessageIsSentBeforeAnOlderRetry() {
+        doThrow(new MailSendException("down")).doNothing().when(mailSender).send(any(MimeMessagePreparator.class));
+        subscriptions.accept(ready("100"), new BigDecimal("80"), 1, manager);
+        assertThat(notifications.sendNext()).isTrue();
+        long retryId = outbox.findAll().getFirst().getId();
+        passwords.forgot(investor.getUsername());
+        db.sql("""
+                UPDATE outbox_message SET next_attempt_at = created_at -
+                    CASE WHEN attempts = 0 THEN interval '5 minutes' ELSE interval '1 minute' END
+                """).update();
+
+        assertThat(notifications.sendNext()).isTrue();
+        assertThat(outbox.findAll()).filteredOn(message -> message.getStatus() == Status.SENT)
+                .extracting(OutboxMessage::getSubject).containsExactly(OutboxMessage.PASSWORD_RESET);
+        assertThat(notifications.sendNext()).isTrue();
+        assertThat(outbox.findById(retryId).orElseThrow().getStatus()).isEqualTo(Status.SENT);
+        verify(mailSender, times(3)).send(any(MimeMessagePreparator.class));
+    }
+
+    @Test
+    void expiredResetIsDiscardedWithoutSending() {
+        passwords.forgot(investor.getUsername());
+        db.sql("UPDATE outbox_message SET created_at = created_at - interval '11 minutes'").update();
+
+        assertThat(notifications.sendNext()).isTrue();
+        verifyNoInteractions(mailSender);
+        OutboxMessage reset = outbox.findAll().getFirst();
+        assertThat(reset.getStatus()).isEqualTo(Status.FAILED);
+        assertThat(reset.getBody()).isEqualTo("[removed]");
+    }
+
+    @Test
+    void freshResetKeepsItsCodeAfterOneFailure() {
+        doThrow(new MailSendException("down")).when(mailSender).send(any(MimeMessagePreparator.class));
+        passwords.forgot(investor.getUsername());
+        String body = outbox.findAll().getFirst().getBody();
+
+        assertThat(notifications.sendNext()).isTrue();
+        OutboxMessage reset = outbox.findAll().getFirst();
+        assertThat(reset.getAttempts()).isOne();
+        assertThat(reset.getStatus()).isEqualTo(Status.PENDING);
+        assertThat(reset.getBody()).isEqualTo(body);
+    }
+
+    @Test
+    void onlyResetMailGivesUpWhenTheNextRetryWouldMissCodeExpiry() {
+        doThrow(new MailSendException("down")).when(mailSender).send(any(MimeMessagePreparator.class));
+        subscriptions.accept(ready("100"), new BigDecimal("80"), 1, manager);
+        passwords.forgot(investor.getUsername());
+        db.sql("UPDATE outbox_message SET attempts = 6, created_at = created_at - interval '9 minutes'").update();
+
+        assertThat(notifications.sendNext()).isTrue();
+        assertThat(notifications.sendNext()).isTrue();
+
+        assertThat(outbox.findAll()).filteredOn(message -> OutboxMessage.PASSWORD_RESET.equals(message.getSubject()))
+                .singleElement().satisfies(message -> {
+                    assertThat(message.getStatus()).isEqualTo(Status.FAILED);
+                    assertThat(message.getBody()).isEqualTo("[removed]");
+                });
+        assertThat(outbox.findAll()).filteredOn(message -> !OutboxMessage.PASSWORD_RESET.equals(message.getSubject()))
+                .extracting(OutboxMessage::getStatus).containsExactly(Status.PENDING);
     }
 
     @Test
