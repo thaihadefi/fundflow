@@ -20,6 +20,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.annotation.Transactional;
 
 /** Builds starting situations through the real services, so they obey the same rules as production. */
 public class TestData {
@@ -42,8 +43,12 @@ public class TestData {
         this.subscriptions = subscriptions;
     }
 
+    @Transactional
     public void clear() {
+        // A failed cleanup rolls back the trigger change along with the TRUNCATE.
+        db.sql("ALTER TABLE ledger_entry DISABLE TRIGGER ledger_no_truncate").update();
         db.sql("TRUNCATE login_attempts, password_reset, app_user CASCADE").update();
+        db.sql("ALTER TABLE ledger_entry ENABLE TRIGGER ledger_no_truncate").update();
     }
 
     public CurrentUser user(Role role) {

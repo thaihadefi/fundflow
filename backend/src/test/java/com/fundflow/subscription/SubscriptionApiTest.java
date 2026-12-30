@@ -3,6 +3,7 @@ package com.fundflow.subscription;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.contains;
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -126,6 +127,11 @@ class SubscriptionApiTest {
         api.post(manager, path(id, "accept"), "{\"version\": 1, \"amount\": 80}").andExpect(status().isOk());
         assertThatThrownBy(() -> db.sql("UPDATE ledger_entry SET amount = 1").update()).hasMessageContaining("append-only");
         assertThatThrownBy(() -> db.sql("DELETE FROM ledger_entry").update()).hasMessageContaining("append-only");
+        assertAll(
+                () -> assertThatThrownBy(() -> db.sql("TRUNCATE ledger_entry").update())
+                        .hasMessageContaining("append-only"),
+                () -> assertThatThrownBy(() -> db.sql("TRUNCATE app_user CASCADE").update())
+                        .hasMessageContaining("append-only"));
     }
 
     @Test
