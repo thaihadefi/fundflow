@@ -43,3 +43,8 @@ management:
 fundflow:
   mail-from: ${MAIL_FROM:no-reply@fundflow.example}
   app-url: ${APP_URL:http://localhost:8088}   # links in e-mails start with this
+
+logging:
+  pattern:
+    # Match application logs to the request ID returned by nginx.
+    correlation: "[%X{requestId:-}] "
