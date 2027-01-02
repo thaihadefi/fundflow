@@ -69,3 +69,27 @@ jobs:
       - name: Show the logs
         if: failure()
         run: docker compose logs --tail 200
+
+  # Fail when either image has a critical vulnerability with a fix available.
+  image-scan:
+    name: Scan ${{ matrix.service }} image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [app, web]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: docker compose -p ff-scan build ${{ matrix.service }}
+      - name: Scan for fixable critical vulnerabilities
+        run: |
+          # Give Trivy 0.77.0 only the image archive, never the Docker socket.
+          # Shell redirection lets Trivy read the archive without privileges (-o uses mode 0600).
+          docker save ff-scan-${{ matrix.service }} > /tmp/image.tar
+          docker run --rm --cap-drop ALL --security-opt no-new-privileges:true \
+            -v /tmp/image.tar:/image.tar:ro \
+            aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+            image --input /image.tar --scanners vuln --severity CRITICAL --ignore-unfixed --exit-code 1
