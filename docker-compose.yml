@@ -1,8 +1,11 @@
 # Development:  docker compose up -d db mail     then run the back-end and front-end by hand
 # Everything:   docker compose up -d --build     then open http://localhost:8088
+# Restart crashed services while keeping manually stopped containers down.
 services:
   db:
     image: postgres:17-alpine
+    restart: unless-stopped
+    mem_limit: 512m
     environment:
       POSTGRES_DB: fundflow
       POSTGRES_USER: fundflow
@@ -18,7 +21,9 @@ services:
   # With a Gmail account in the settings it also sends them on for real, except to the demo
   # accounts: *.example addresses do not exist, and the load test alone writes hundreds of e-mails.
   mail:
-    image: axllent/mailpit:latest
+    image: axllent/mailpit:v1.35.2
+    restart: unless-stopped
+    mem_limit: 256m
     environment:
       MP_SMTP_RELAY_HOST: ${GMAIL_USER:+smtp.gmail.com}
       MP_SMTP_RELAY_PORT: 587
@@ -34,6 +39,15 @@ services:
   # Two instances share only the database, so nothing may depend on one instance's memory.
   app:
     build: backend
+    restart: unless-stopped
+    mem_limit: 768m  # Leave room above the 515 MiB peak measured under load.
+    # Both app and web need writable /tmp for uploads while the image stays read-only.
+    read_only: true
+    tmpfs: [/tmp]
+    # Neither service needs Linux capabilities or permission to gain privileges.
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 45s  # Spring may need 30 seconds to finish requests.
     deploy:
       replicas: 2
     environment:
@@ -54,7 +68,13 @@ services:
 
   web:
     build: frontend
-    ports: ["127.0.0.1:8088:80"]
+    restart: unless-stopped
+    mem_limit: 128m
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    ports: ["127.0.0.1:8088:8080"]
     depends_on:
       app: { condition: service_healthy }
 
