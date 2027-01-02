@@ -138,7 +138,7 @@ Open **http://localhost:8088**. Every demo account has the password `demo1234`.
 
 **See the hard cap yourself:** log in as the manager and open *Subscriptions*. Two offers of $80M are waiting for a fund of $100M. Accept one, then try to accept the other. There is also a fund in Vietnamese dong.
 
-The emails that the application sends appear at http://localhost:8025. The *Help* page answers common questions for each role. To stop, run `docker compose down`; add `-v` to delete the data too.
+The emails that the application sends appear at http://localhost:8025. The *Help* page answers common questions for each role. To stop, run `docker compose down`; add `-v` to delete the data too. Until then, the application starts again together with Docker.
 
 ## How it is built
 
@@ -180,6 +180,9 @@ The code is grouped by what it is about:
 | A reviewer approves something that has just changed | Every decision names the version that was read | An old version is refused, and the reviewer looks again |
 | A server freezes in the middle of an acceptance | The database ends a transaction that stays silent for 45 seconds | Otherwise the frozen server keeps the fund's row locked, and nobody can accept anything for that fund |
 | Someone tries many passwords | After 10 wrong passwords in 15 minutes, that address must wait before it can try that account again. nginx also slows down floods of login requests | The count is one conditional statement in PostgreSQL, like the hard cap, so guessing on both servers at once does not help. Nobody can lock an account for people at other addresses |
+| Something fails, and there are two servers to search | nginx gives every request an ID, and both servers write it in their logs | One ID finds the whole story of a request. Every API answer also carries it, in the `X-Request-ID` header |
+| Someone breaks into a container | The application and nginx run without root, on a read-only disk, with limited memory | They can change very little there, and one container cannot use up all the memory |
+| A new version is released | Files with a hash in their name are cached for a year, and the page itself is always checked | Pages open fast, and nobody is stuck on an old version |
 | The mail server is down | Outbox: the email is saved together with the change and sent afterwards | No email about a change that did not happen. If sending fails, it is tried again for about 2 hours |
 | Someone asks "where did this number come from?" | A ledger that the database refuses to edit | A mistake is corrected by a new line, so the history stays complete |
 | People and companies need different checks | **Strategy** pattern: [`KycPolicy`](backend/src/main/java/com/fundflow/investor/KycPolicy.java) | A new type of investor is a new class, and the review process stays the same |
@@ -232,7 +235,7 @@ k6 run k6/hard-cap-race.js
 k6 run k6/hard-cap-load.js
 ```
 
-GitHub Actions runs all of these for every pull request.
+GitHub Actions runs all of these for every pull request. It also scans both Docker images for critical vulnerabilities that already have a fix.
 
 </details>
 
